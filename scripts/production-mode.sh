@@ -36,6 +36,11 @@ echo production > /opt/vipers/profile; chmod 644 /opt/vipers/profile
 # demo schedules off for good (expiry, public-demo wipe and visitor reset); nightly backups on - verified, because a
 # converted public demo had them switched off
 systemctl disable --now vipers-expiry.timer vipers-wipe.timer vipers-wipe.path >/dev/null 2>&1 || true
+# an expiry run whose timer already fired re-checks the marker under this lock before it powers off; stop it anyway, and
+# cancel a power-off it may already have scheduled (Codex hospital review 2026-12-11)
+systemctl stop vipers-expiry.service >/dev/null 2>&1 || true
+shutdown -c >/dev/null 2>&1 || true
+! systemctl is-active --quiet vipers-expiry.service || { echo "vipers-expiry.service still running"; exit 1; }
 for u in vipers-expiry.timer vipers-wipe.timer vipers-wipe.path; do
   ! systemctl is-active --quiet "$u" || { echo "$u still active"; exit 1; }
 done

@@ -56,5 +56,5 @@ Be open about these with prospective clients. None of them stop the demo workflo
 ## Hosting
 
 - Single VM, no high availability. A VM restart brings everything back automatically (tested: ~5 minutes), but OpenMRS is unavailable during that time.
-- Until the Namecheap A records exist, the address is the temporary `*.34-35-115-102.sslip.io` host (valid HTTPS). The switch to `demo.motionimprints.tech` happens automatically within 15 minutes of DNS propagating.
+- Until the Namecheap A records exist, the address is the temporary `*.34-35-35-53.sslip.io` host (valid HTTPS). The switch to `demo.motionimprints.tech` happens automatically within 15 minutes of DNS propagating.
 - This is a demonstration environment. It makes **no claim of production-grade clinical security or regulatory compliance** (e.g. Uganda's Data Protection and Privacy Act obligations for a live hospital).

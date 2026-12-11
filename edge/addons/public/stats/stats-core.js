@@ -56,6 +56,48 @@
     }
     return out;
   }
+  // "3 Nov - 20 Nov 2026" (or one day: "3 Nov 2026")
+  function rangeLabel(a, z) {
+    var d1 = new Date(parse(a)), d2 = new Date(parse(z));
+    if (a === z) return label(a, 'day', true);
+    return d1.getUTCDate() + ' ' + MONTHS[d1.getUTCMonth()] + (d1.getUTCFullYear() !== d2.getUTCFullYear() ? ' ' + d1.getUTCFullYear() : '') +
+      ' - ' + d2.getUTCDate() + ' ' + MONTHS[d2.getUTCMonth()] + ' ' + d2.getUTCFullYear();
+  }
+  // the breakdown that suits a chosen range: days up to two months, weeks up to eight months, then months, then quarters
+  function rangeUnit(from, to) {
+    var n = dayDiff(from, to) + 1;
+    return n <= 62 ? 'day' : n <= 245 ? 'week' : n <= 730 ? 'month' : 'quarter';
+  }
+  // A custom range from..to (inclusive ISO days), cut into periods of size g. Periods are clipped to the range and to
+  // the data; a clipped period is "part" (not complete), the one holding data.last is in progress, and only whole,
+  // finished periods count as complete (the same rules as buckets()).
+  function rangeBuckets(data, from, to, g) {
+    var out = [], s = periodStart(from, g);
+    while (s <= to) {
+      var e = addDays(nextStart(s, g), -1), a = s < from ? from : s, z = e > to ? to : e;
+      var lo = dayDiff(data.first, a), hi = dayDiff(data.first, z), A = Math.max(lo, 0), Z = Math.min(hi, data.days - 1);
+      if (Z >= A) {
+        var whole = a === s && z === e, current = a <= data.last && data.last <= z;
+        out.push({ start: a, end: z, from: A, to: Z, days: Z - A + 1, length: dayDiff(a, z) + 1, current: current,
+          complete: whole && !current && lo >= 0, label: whole ? label(s, g) : label(a, 'day'), long: whole ? label(s, g, true) : rangeLabel(a, z) });
+      }
+      s = nextStart(s, g);
+    }
+    return out;
+  }
+  // the whole chosen range as one period, and the period of the same length just before it (for comparisons)
+  function rangePair(data, from, to) {
+    var n = dayDiff(from, to) + 1, last = to < data.last ? to : data.last;
+    var one = function (a, z, tag) {
+      var A = Math.max(dayDiff(data.first, a), 0), Z = Math.min(dayDiff(data.first, z), data.days - 1);
+      return Z >= A ? { start: a, end: z, from: A, to: Z, days: Z - A + 1, length: dayDiff(a, z) + 1, complete: true,
+        current: a <= data.last && data.last <= z, label: tag, long: rangeLabel(a, z) } : null;
+    };
+    var cur = one(from, last, 'chosen period'), pz = addDays(from, -1), pa = addDays(from, -n);
+    var prev = pz < data.first ? null : one(pa < data.first ? data.first : pa, pz, 'the ' + n + ' days before');
+    if (prev && pa < data.first) prev.complete = false;   // only part of the comparison period has data
+    return { cur: cur, prev: prev };
+  }
   function sum(arr, b) { var t = 0; if (!arr) return 0; for (var i = b.from; i <= b.to; i++) t += arr[i] || 0; return t; }
   function sums(arr, bs) { return bs.map(function (b) { return sum(arr, b); }); }
   // events: [[dayIndex, value], ...] -> values falling in bucket b
@@ -152,7 +194,7 @@
   function verdict(p) { return p === null || p === undefined ? 'not testable' : p < 0.05 ? 'a statistically clear change' : 'within normal variation'; }
 
   return { DAY: DAY, parse: parse, iso: iso, addDays: addDays, dayDiff: dayDiff, periodStart: periodStart, nextStart: nextStart,
-    label: label, buckets: buckets, sum: sum, sums: sums, within: within, quantile: quantile, median: median, ratio: ratio,
+    label: label, buckets: buckets, rangeLabel: rangeLabel, rangeUnit: rangeUnit, rangeBuckets: rangeBuckets, rangePair: rangePair, sum: sum, sums: sums, within: within, quantile: quantile, median: median, ratio: ratio,
     normCdf: normCdf, wilson: wilson, twoProportions: twoProportions, compareCounts: compareCounts, binomPmf: binomPmf,
     tTwoSided: tTwoSided, trend: trend, sig: sig, verdict: verdict };
 });

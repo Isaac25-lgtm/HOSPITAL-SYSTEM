@@ -7,20 +7,23 @@
   'use strict';
   var S = window.VStats;
   var DATA_URL = '/openmrs/vipers-stats/data';
-  var REFRESH_MS = 10 * 60 * 1000;
+  var REFRESH_MS = 20 * 1000;     // live: the server rebuilds within seconds of any change (stats-build.py --if-changed)
   var UP = '\u25B2', DOWN = '\u25BC', DASH = '\u2013', TIMES = '\u00D7';
   var PERIODS = {
     day: { n: 30, name: 'Daily', one: 'day', span: 'last 30 days' },
     week: { n: 26, name: 'Weekly', one: 'week', span: 'last 26 weeks' },
     month: { n: 12, name: 'Monthly', one: 'month', span: 'last 12 months' },
-    quarter: { n: 8, name: 'Quarterly', one: 'quarter', span: 'last 8 quarters' }
+    quarter: { n: 8, name: 'Quarterly', one: 'quarter', span: 'last 8 quarters' },
+    custom: { n: 0, name: 'Custom', one: 'day', span: 'chosen period' }      // dates picked on the calendar
   };
   var SECTIONS = [['overview', 'Overview'], ['flow', 'Patient flow'], ['people', 'Age and sex'], ['dx', 'Diagnoses'], ['malaria', 'Malaria'],
     ['lab', 'Laboratory'], ['vitals', 'Vital signs'], ['wards', 'Wards'], ['appts', 'Appointments'], ['rx', 'Prescribing'], ['money', 'Billing'], ['methods', 'Methods']];
 
   var D = null, G = 'month', B = [], C = [], cur = null, prev = null, WIN = null, P = PERIODS.month;
   var RENDER = [], SUMMARY = [], tipEl = null;
+  var RANGE = null;    // custom period {from, to} (ISO days), kept between visits
   try { var saved = localStorage.getItem('vipers.statsPeriod'); if (PERIODS[saved]) G = saved; } catch (e) {}
+  try { var sr = JSON.parse(localStorage.getItem('vipers.statsRange') || 'null'); if (sr && /^\d{4}-\d\d-\d\d$/.test(sr.from) && /^\d{4}-\d\d-\d\d$/.test(sr.to)) RANGE = sr; } catch (e) {}
 
   // ---------- small helpers ----------
   function h(tag, attrs, kids) {
@@ -66,6 +69,8 @@
   function sumKeys(keys, b) { return keys.reduce(function (t, k) { return t + v(k, b); }, 0); }
 
   // ---------- comparisons in words ----------
+  // 'on 10 Dec 2026' for a single day, 'in Oct 2026' / 'in 1 - 31 Oct 2026' otherwise
+  function inP(b) { return (b.days === 1 ? 'on ' : 'in ') + b.long; }
   function changeWords(ch) {
     if (ch === null || ch === undefined) return '';
     if (Math.abs(ch) < 0.005) return 'unchanged';
@@ -76,20 +81,20 @@
     if (!prev) return null;
     var a = typeof key === 'function' ? key(cur) : v(key, cur), b = typeof key === 'function' ? key(prev) : v(key, prev);
     var t = S.compareCounts(a, cur.days, b, prev.days);
-    var head = what + ': ' + int(a) + (unit ? ' ' + unit : '') + ' in ' + cur.long;
-    if (!t || (a === 0 && b === 0)) return head + ', none in ' + prev.long + ' either.';
-    if (b === 0) return head + ', none in ' + prev.long + '.';
-    return head + ', ' + changeWords(t.change) + ' from ' + int(b) + ' in ' + prev.long + ' (' + S.verdict(t.p) + ', ' + S.sig(t.p) + ').';
+    var head = what + ': ' + int(a) + (unit ? ' ' + unit : '') + ' ' + inP(cur);
+    if (!t || (a === 0 && b === 0)) return head + ', none ' + inP(prev) + ' either.';
+    if (b === 0) return head + ', none ' + inP(prev) + '.';
+    return head + ', ' + changeWords(t.change) + ' from ' + int(b) + ' ' + inP(prev) + ' (' + S.verdict(t.p) + ', ' + S.sig(t.p) + ').';
   }
   function compareRate(what, k1, n1, k2, n2, extra) {
     var p1 = rate(k1, n1), p2 = rate(k2, n2);
-    if (p1 === null) return what + ': no data in ' + cur.long + '.';
+    if (p1 === null) return what + ': no data ' + inP(cur) + '.';
     var ci = S.wilson(k1, n1);
-    var s = what + ': ' + pct(p1) + ' in ' + cur.long + ' (' + int(k1) + ' of ' + int(n1) + (extra ? ' ' + extra : '') + '; 95% CI ' + pct(ci[0]) + DASH + pct(ci[1]) + ')';
+    var s = what + ': ' + pct(p1) + ' ' + inP(cur) + ' (' + int(k1) + ' of ' + int(n1) + (extra ? ' ' + extra : '') + '; 95% CI ' + pct(ci[0]) + DASH + pct(ci[1]) + ')';
     if (p2 === null) return s + '.';
     var t = S.twoProportions(k1, n1, k2, n2);
     var pp = (p1 - p2) * 100;
-    return s + ', against ' + pct(p2) + ' in ' + prev.long + ' (' + (Math.abs(pp) < 0.05 ? 'no change' : (pp > 0 ? '+' : DASH) + dec(Math.abs(pp), 1) + ' percentage points') +
+    return s + ', against ' + pct(p2) + ' ' + inP(prev) + ' (' + (Math.abs(pp) < 0.05 ? 'no change' : (pp > 0 ? '+' : DASH) + dec(Math.abs(pp), 1) + ' percentage points') +
       '; ' + S.verdict(t.p) + ', ' + S.sig(t.p) + ').';
   }
   // trend across the complete periods on screen (least squares); `per` formats one period's change
@@ -97,9 +102,12 @@
     var ys = B.map(function (b, i) { return b.complete ? series[i] : null; });
     var t = S.trend(ys);
     if (!t) return null;
-    var n = t.n + ' complete ' + P.one + 's';
-    if (t.p >= 0.05) return what + ': no clear upward or downward trend over the last ' + n + ' (' + S.sig(t.p) + ').';
-    return what + ': ' + (t.slope > 0 ? 'rising' : 'falling') + ' by about ' + per(Math.abs(t.slope)) + ' per ' + P.one + ' over the last ' + n + ' (' + S.sig(t.p) + ').';
+    var n = (G === 'custom' ? 'the ' : 'the last ') + t.n + ' complete ' + P.one + 's' + (G === 'custom' ? ' shown' : '');
+    if (t.p >= 0.05) return what + ': no clear upward or downward trend over ' + n + ' (' + S.sig(t.p) + ').';
+    var step = per(Math.abs(t.slope)), dir = t.slope > 0 ? 'rising' : 'falling';
+    // a real but small trend that rounds to zero: say so instead of 'by about 0'
+    if (/^0(\.0+)?(\s|%|$)/.test(step)) return what + ': ' + dir + ' slowly, by less than one a ' + P.one + ' over ' + n + ' (' + S.sig(t.p) + ').';
+    return what + ': ' + dir + ' by about ' + step + ' per ' + P.one + ' over ' + n + ' (' + S.sig(t.p) + ').';
   }
   function trendLine(series) { return S.trend(B.map(function (b, i) { return b.complete ? series[i] : null; })); }
 
@@ -348,7 +356,10 @@
     return { head: [P.one.charAt(0).toUpperCase() + P.one.slice(1)].concat(cols.map(function (c) { return c[0]; })),
       rows: B.map(function (b, i) { return [b.long + (b.current ? ' (so far)' : !b.complete ? ' (part)' : '')].concat(cols.map(function (c) { return c[1](i, b); })); }) };
   }
-  var winLabel = function () { return B[0].long + ' ' + DASH + ' ' + B[B.length - 1].long + (B[B.length - 1].current ? ' (so far)' : ''); };
+  var winLabel = function () {
+    if (G === 'custom') return cur.long + (cur.current ? ' (so far)' : '');
+    return B[0].long + ' ' + DASH + ' ' + B[B.length - 1].long + (B[B.length - 1].current ? ' (so far)' : '');
+  };
   var progressLegend = { n: 'Faded: period in progress', kind: 'faded' };
   // rank categories over the whole window (top 10 + Other)
   function ranked(r, fmt, slotIx) {
@@ -398,11 +409,12 @@
       h('span', { class: 'bs-pill', text: 'Unpaid bills now: ' + ugx(D.now.due) })
     ]);
     var lines = [];
-    if (cur) lines.push('Figures are for the last complete ' + P.one + ', ' + cur.long + (prev ? ', compared with ' + prev.long : '') + '. The ' + P.one + ' in progress (' + B[B.length - 1].long + ') is shown faded in the charts and is not used for comparisons.');
+    if (G === 'custom') lines.push('Figures are for the chosen period, ' + cur.long + (cur.current ? ' (today is included, so far)' : '') + (prev ? ', compared with the ' + plural(cur.length, 'day') + ' before it (' + prev.long + (prev.complete ? '' : ', partly before the data start') + ')' : ' (there is no earlier data to compare with)') + '. The charts show it ' + P.one + ' by ' + P.one + '.');
+    else if (cur) lines.push('Figures are for the last complete ' + P.one + ', ' + cur.long + (prev ? ', compared with ' + prev.long : '') + '. The ' + P.one + ' in progress (' + B[B.length - 1].long + ') is shown faded in the charts and is not used for comparisons.');
     else lines.push('There is no complete ' + P.one + ' of data yet: the figures show the ' + P.one + ' in progress. Choose a shorter period to compare.');
     lines.push(compareCount('Outpatient visits', 'visits'));
     lines.push(trendWords('Outpatient visits', vals('visits'), function (x) { return plural(x, 'visit'); }));
-    return section('overview', 'Overview', cur ? cur.long + ' (last complete ' + P.one + ')' : 'Period in progress', lines,
+    return section('overview', 'Overview', G === 'custom' ? 'Chosen period: ' + cur.long : cur ? cur.long + ' (last complete ' + P.one + ')' : 'Period in progress', lines,
       h('div', {}, [h('div', { class: 'bs-kpis' }, tiles), now]),
       ['Each tile shows the last complete ' + P.one + ' and its change against the ' + P.one + ' before. Counts compare daily rates, so a 31-day month and a 30-day month compare fairly; rates compare percentage points.',
         'The small line under each figure is that measure across the complete ' + P.one + 's on screen. The "now" figures are live counts at the time the data were prepared.']);
@@ -417,7 +429,7 @@
       trendWords('Attendances', total, function (x) { return plural(x, 'visit'); })];
     if (cur) {
       var em = v('visits_emergency', cur), all = v('visits', cur);
-      if (all) lines.push('Emergency visits were ' + pct(em / all) + ' of attendances in ' + cur.long + ' (' + int(em) + ' of ' + int(all) + ').');
+      if (all) lines.push('Emergency visits were ' + pct(em / all) + ' of attendances ' + inP(cur) + ' (' + int(em) + ' of ' + int(all) + ').');
       var n1 = v('patients_new', cur);
       if (all) lines.push('New patients (first ever visit) made up ' + pct(n1 / all) + ' of attendances; ' + pct(1 - n1 / all) + ' were returning patients.');
     }
@@ -537,7 +549,7 @@
       lines.push(compareCount('Lab tests ordered', 'lab_orders'));
       lines.push(compareRate('Orders with a result recorded', v('lab_done', cur), v('lab_orders', cur), prev ? v('lab_done', prev) : 0, prev ? v('lab_orders', prev) : 0, 'completed'));
       var tc = S.within(D.events.tat, cur);
-      if (tc.length) lines.push('Turnaround (order to result) in ' + cur.long + ': median ' + hours(S.median(tc)) + ' (middle half of tests between ' + hours(S.quantile(tc, 0.25)) + ' and ' + hours(S.quantile(tc, 0.75)) + '; ' + plural(tc.length, 'test') + ').');
+      if (tc.length) lines.push('Turnaround (order to result) ' + inP(cur) + ': median ' + hours(S.median(tc)) + ' (middle half of tests between ' + hours(S.quantile(tc, 0.25)) + ' and ' + hours(S.quantile(tc, 0.75)) + '; ' + plural(tc.length, 'test') + ').');
     }
     var waiting = S.sum(D.d.lab_orders, WIN) - S.sum(D.d.lab_done, WIN);
     if (waiting > 0) lines.push(plural(waiting, 'order') + ' placed in ' + winLabel() + ' have no result recorded in the same visit yet.');
@@ -565,7 +577,7 @@
       lines.push(compareRate('Temperatures in the fever range (' + String.fromCharCode(8805) + '100.4 ' + String.fromCharCode(176) + 'F, 38 ' + String.fromCharCode(176) + 'C)', v('fever_n', cur), v('temp_n', cur), prev ? v('fever_n', prev) : 0, prev ? v('temp_n', prev) : 0, 'readings'));
       lines.push(compareRate('Blood pressure readings at or above 140/90 mmHg', v('htn_n', cur), v('bp_n', cur), prev ? v('htn_n', prev) : 0, prev ? v('bp_n', prev) : 0, 'readings'));
       var vis = v('visits', cur);
-      if (vis) lines.push('Screening coverage: temperature recorded ' + int(v('temp_n', cur)) + ' times and blood pressure ' + int(v('bp_n', cur)) + ' times for ' + plural(vis, 'outpatient visit') + ' in ' + cur.long + '.');
+      if (vis) lines.push('Screening coverage: temperature recorded ' + int(v('temp_n', cur)) + ' times and blood pressure ' + int(v('bp_n', cur)) + ' times for ' + plural(vis, 'outpatient visit') + ' ' + inP(cur) + '.');
     }
     return section('vitals', 'Vital signs', 'Fever and raised blood pressure among recorded readings', lines, grid([
       figure({ title: 'Fever and raised blood pressure per ' + P.one, sub: 'Share of readings: temperature ' + String.fromCharCode(8805) + '100.4 ' + String.fromCharCode(176) + 'F; BP ' + String.fromCharCode(8805) + '140 systolic or ' + String.fromCharCode(8805) + '90 diastolic', wide: true,
@@ -582,11 +594,11 @@
     var adm = vals('adm'), dis = vals('dis');
     var lines = [];
     if (cur && nb) {
-      lines.push('Bed occupancy in ' + cur.long + ': ' + pct(occ[B.indexOf(cur)]) + ' of ' + plural(nb, 'bed') + (prev ? ', against ' + pct(occ[B.indexOf(prev)]) + ' in ' + prev.long : '') + '. Above about 85% beds are hard to find for new admissions.');
+      lines.push('Bed occupancy ' + inP(cur) + ': ' + pct(occ[B.indexOf(cur)]) + ' of ' + plural(nb, 'bed') + (prev ? ', against ' + pct(occ[B.indexOf(prev)]) + ' ' + inP(prev) : '') + '. Above about 85% beds are hard to find for new admissions.');
       lines.push(compareCount('Admissions', 'adm'));
       var ls = S.within(D.events.los, cur);
-      if (ls.length) lines.push('Length of stay for patients discharged in ' + cur.long + ': median ' + dec(S.median(ls), 1) + ' days (middle half ' + dec(S.quantile(ls, 0.25), 1) + DASH + dec(S.quantile(ls, 0.75), 1) + ' days; ' + plural(ls.length, 'discharge') + ').');
-      if (v('dis', cur)) lines.push('Bed turnover: ' + dec(v('dis', cur) / nb, 2) + ' discharges per bed in ' + cur.long + '.');
+      if (ls.length) lines.push('Length of stay for patients discharged ' + inP(cur) + ': median ' + dec(S.median(ls), 1) + ' days (middle half ' + dec(S.quantile(ls, 0.25), 1) + DASH + dec(S.quantile(ls, 0.75), 1) + ' days; ' + plural(ls.length, 'discharge') + ').');
+      if (v('dis', cur)) lines.push('Bed turnover: ' + dec(v('dis', cur) / nb, 2) + ' discharges per bed ' + inP(cur) + '.');
     }
     var wardRows = (D.wards || []).map(function (w, k) {
       var used = S.sum(D.d['bd_' + k], WIN), o = w.beds && WIN.days ? used / (w.beds * WIN.days) : 0;
@@ -615,7 +627,7 @@
     var lines = [];
     if (cur) {
       lines.push(compareRate('Attendance (kept appointments)', v('appt_attended', cur), v('appt_due', cur), prev ? v('appt_attended', prev) : 0, prev ? v('appt_due', prev) : 0, 'attended'));
-      if (v('appt_Missed', cur)) lines.push(plural(v('appt_Missed', cur), 'appointment') + ' marked missed in ' + cur.long + '.');
+      if (v('appt_Missed', cur)) lines.push(plural(v('appt_Missed', cur), 'appointment') + ' marked missed ' + inP(cur) + '.');
     }
     var rk = ranked(D.rank.services);
     if (rk.rows.length) lines.push('Most booked service over ' + winLabel() + ': ' + rk.rows[0].name + ' (' + pct(rk.rows[0].share) + ' of bookings).');
@@ -640,7 +652,7 @@
     if (cur) {
       lines.push(compareCount('Medicines prescribed', 'drug_orders', 'items'));
       var c1 = v('consultations', cur), r1 = v('rx_visits', cur);
-      if (c1) lines.push('Average ' + dec(v('drug_orders', cur) / c1, 2) + ' medicines per consultation in ' + cur.long + '; ' + plural(r1, 'visit') + ' received at least one prescription.');
+      if (c1) lines.push('Average ' + dec(v('drug_orders', cur) / c1, 2) + ' medicines per consultation ' + inP(cur) + '; ' + plural(r1, 'visit') + ' received at least one prescription.');
     }
     var rk = ranked(D.rank.drugs);
     if (rk.rows.length) lines.push('Most prescribed over ' + winLabel() + ': ' + rk.rows[0].name + ' (' + pct(rk.rows[0].share) + ' of prescriptions).');
@@ -660,7 +672,7 @@
     var lines = [];
     if (cur) {
       var a = v('inv_amt', cur), b = prev ? v('inv_amt', prev) : null;
-      lines.push('Invoiced in ' + cur.long + ': ' + ugx(a) + (b !== null && b > 0 ? ' (' + changeWords((a / cur.days) / (b / prev.days) - 1) + ' per day from ' + ugx(b) + ' in ' + prev.long + ')' : '') + '.');
+      lines.push('Invoiced ' + inP(cur) + ': ' + ugx(a) + (b !== null && b > 0 ? ' (' + changeWords((a / cur.days) / (b / prev.days) - 1) + ' per day from ' + ugx(b) + ' ' + inP(prev) + ')' : '') + '.');
       var p = v('pay_amt', cur), n = v('inv_n', cur);
       lines.push('Collected: ' + ugx(p) + (a ? ' (' + pct(p / a, 0) + ' of the amount invoiced in the same ' + P.one + ')' : '') + '.');
       if (n) lines.push('Average invoice: ' + ugx(a / n) + ' across ' + plural(n, 'invoice') + '.');
@@ -681,13 +693,14 @@
   function methods() {
     var defs = [
       ['Periods', 'Daily, weekly (Monday to Sunday), monthly and quarterly periods in East Africa Time. The period in progress is shown faded and never used for comparisons; comparisons use the last complete period and the one before it.'],
+      ['Custom period', 'Any first and last day picked on the calendar. Its totals are compared with the same number of days just before it; the charts break it down by day (up to two months), week (up to eight months), month or quarter. Periods cut by the chosen dates are marked "part" and left out of trends.'],
       ['Comparing counts', 'Counts are compared as daily rates with an exact conditional binomial test (are the two daily rates the same?). This allows for periods of different length.'],
       ['Comparing rates', 'Proportions such as test positivity are compared with a two-proportion z-test, and reported in percentage points.'],
       ['Confidence intervals', '95% intervals for proportions use the Wilson score method, which stays sensible for small numbers and for 0% or 100%.'],
       ['Trends', 'A least-squares line across the complete periods on screen; the trend is called rising or falling only when its slope differs from zero with p < 0.05.'],
       ['Statistically clear', 'p < 0.05: a difference this large would be unusual if nothing had really changed. It does not by itself mean the change matters clinically, and with many comparisons on one page some "clear" results are expected by chance.'],
       ['Medians', 'Turnaround times and lengths of stay are summarised with the median and the middle half (25th to 75th centile), which are not distorted by a few extreme values.'],
-      ['Data source', 'Counts come from the clinical record (visits, consultations, diagnoses, lab orders and results, vital signs, admissions, appointments, prescriptions) and from Billing. They are recalculated every 10 minutes. No names, numbers or other patient details leave the databases: this page receives daily totals only.']
+      ['Data source', 'Counts come from the clinical record (visits, consultations, diagnoses, lab orders and results, vital signs, admissions, appointments, prescriptions) and from Billing. The page is live: the server checks the records every 20 seconds and recalculates as soon as anything changed, and the page picks the new figures up by itself. No names, numbers or other patient details leave the databases: this page receives daily totals only.']
     ];
     var gen = new Date(D.generated);
     var body = h('dl', { class: 'bs-defs' }, defs.reduce(function (a, d) { return a.concat([h('dt', { text: d[0] }), h('dd', { text: d[1] })]); }, []));
@@ -695,9 +708,25 @@
   }
 
   // ---------- render ----------
+  // a custom range kept inside the data; the default is the last 30 days
+  function cleanRange(r) {
+    var lo = D.first, hi = D.last, f = r && r.from, t = r && r.to;
+    if (!f || !t) { t = hi; f = S.addDays(hi, -29); }
+    if (f < lo) f = lo; if (t > hi) t = hi; if (f > hi) f = hi; if (t < lo) t = lo;
+    if (f > t) { var x = f; f = t; t = x; }
+    return { from: f, to: t };
+  }
   function render() {
-    P = PERIODS[G]; B = S.buckets(D, G, P.n); C = B.filter(function (b) { return b.complete; });
-    cur = C[C.length - 1] || null; prev = C[C.length - 2] || null;
+    if (G === 'custom') {
+      RANGE = cleanRange(RANGE);
+      var unit = S.rangeUnit(RANGE.from, RANGE.to), pair = S.rangePair(D, RANGE.from, RANGE.to);
+      P = { n: 0, name: 'Custom', one: PERIODS[unit].one, span: 'chosen period (' + S.rangeLabel(RANGE.from, RANGE.to) + ')' };
+      B = S.rangeBuckets(D, RANGE.from, RANGE.to, unit); C = B.filter(function (b) { return b.complete; });
+      cur = pair.cur; prev = pair.prev;
+    } else {
+      P = PERIODS[G]; B = S.buckets(D, G, P.n); C = B.filter(function (b) { return b.complete; });
+      cur = C[C.length - 1] || null; prev = C[C.length - 2] || null;
+    }
     WIN = { from: B[0].from, to: B[B.length - 1].to, days: B[B.length - 1].to - B[0].from + 1 };
     RENDER = []; SUMMARY = [];
     var main = document.getElementById('bs');
@@ -706,14 +735,31 @@
     var seg = h('div', { class: 'bs-seg', role: 'radiogroup', 'aria-label': 'Period' }, Object.keys(PERIODS).map(function (k) {
       return h('button', { type: 'button', role: 'radio', 'aria-checked': k === G ? 'true' : 'false', text: PERIODS[k].name, onclick: function () { setPeriod(k); } });
     }));
-    var gen = new Date(D.generated);
+    // Custom: pick the first and last day on the calendar (inside the data); the page redraws as soon as a date changes
+    var pick = null;
+    if (G === 'custom') {
+      var dateBox = function (id, text, val) {
+        var inp = h('input', { type: 'date', id: id, value: val, min: D.first, max: D.last, required: '' });
+        inp.addEventListener('change', function () {
+          if (!/^\d{4}-\d\d-\d\d$/.test(inp.value)) return;
+          var r = { from: document.getElementById('bs-from').value, to: document.getElementById('bs-to').value };
+          if (!r.from || !r.to) return;
+          RANGE = cleanRange(r); try { localStorage.setItem('vipers.statsRange', JSON.stringify(RANGE)); } catch (e) {}
+          render(); var again = document.getElementById(id); if (again) again.focus();
+        });
+        return h('label', { class: 'bs-date', for: id }, [h('span', { text: text }), inp]);
+      };
+      pick = h('div', { class: 'bs-range', role: 'group', 'aria-label': 'Custom period' }, [
+        dateBox('bs-from', 'From', RANGE.from), dateBox('bs-to', 'To', RANGE.to),
+        h('span', { class: 'bs-note', text: 'Shown by ' + P.one + '. Data from ' + S.label(D.first, 'day', true) + ' to today.' })]);
+    }
     main.appendChild(h('div', { class: 'bs-hero' }, [
       h('div', {}, [h('h1', { text: 'Biostatistics' }),
         h('p', { text: 'Clinical and operational analysis of VIPERS HOSPITAL: patient flow, diagnoses, malaria, laboratory, vital signs, wards, appointments, prescribing and billing, with trends and tests of change.' }),
-        h('div', { class: 'bs-meta' }, [h('span', { class: 'bs-pill', text: 'Data to ' + gen.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' EAT' }),
+        h('div', { class: 'bs-meta' }, [paintLive(h('span', { id: 'bs-live' })),
           h('span', { class: 'bs-pill', text: 'Showing the ' + P.span }),
           D.demo ? h('span', { class: 'bs-pill bs-demo', text: 'Fictional demo data' }) : null])]),
-      h('div', { class: 'bs-controls' }, [seg, h('span', { class: 'bs-note', text: 'Updates every 10 minutes. Ask Vipers AI can explain any figure on this page.' })])
+      h('div', { class: 'bs-controls' }, [seg, pick, h('span', { class: 'bs-note', text: 'Live: updates by itself as staff work. Ask Vipers AI can explain any figure on this page.' })])
     ]));
     main.appendChild(h('nav', { class: 'bs-index', 'aria-label': 'Sections' }, SECTIONS.map(function (s) { return h('a', { href: '#sec-' + s[0], text: s[1] }); })));
     [overview, flow, people, diagnoses, malaria, lab, vitals, wards, appts, rx, money, methods].forEach(function (f) {
@@ -725,8 +771,17 @@
     main.setAttribute('aria-busy', 'false');
     RENDER.forEach(function (f) { try { f(); } catch (e) { /* one chart never breaks the page */ } });
     window.scrollTo(0, y);
-    window.VIPERS_STATS = { period: P.name, lines: SUMMARY.slice() };
+    window.VIPERS_STATS = { period: G === 'custom' ? 'Custom: ' + cur.long : P.name, lines: SUMMARY.slice() };
     watchIndex();
+  }
+  function paintLive(p) {
+    var t = new Date(D.generated).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' EAT';
+    p.className = 'bs-pill bs-live' + (LIVE_ERR ? ' bs-stale' : '');
+    p.textContent = LIVE_ERR ? 'Not updating ' + DASH + ' figures from ' + t : 'Live ' + DASH + ' updated ' + t;
+    p.title = LIVE_ERR ? 'The last check failed (' + LIVE_ERR + '). The figures shown are from ' + t + '; the page keeps trying every 20 seconds.'
+      : 'Checked every 20 seconds; new work shows within about half a minute';
+    p.setAttribute('role', 'status');
+    return p;
   }
   function setPeriod(k) {
     if (!PERIODS[k] || k === G) return;
@@ -756,17 +811,67 @@
     main.setAttribute('aria-busy', 'false');
   }
   function load(first) {
+    var my = ++SEQ;
     fetch(DATA_URL, { credentials: 'same-origin', cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) {
-      if (r.status === 401) return status('Please sign in', 'Biostatistics is available to signed-in staff.', ['Go to sign in', '/bahmni/home/index.html#/login']);
-      if (r.status === 403) return status('Not available for this account', 'Your role does not include Biostatistics. An administrator can add the "app:vipers-biostatistics" privilege to your role (doctors and administrators have it).', ['Back to Home', '/bahmni-v2/home/']);
-      if (!r.ok) return first ? status('Figures not ready yet', 'The statistics are being prepared. Please try again in a minute.', ['Try again', location.pathname]) : null;
-      return r.json().then(function (j) { if (j && j.d && j.days) { D = j; render(); } });
-    }).catch(function () { if (first) status('Could not load the figures', 'Check the connection and try again.', ['Try again', location.pathname]); });
+      if (my < DONE) return;                                                   // a newer check already answered
+      if (r.status === 401 || r.status === 403) {
+        DONE = my; SHOWING = 'status';
+        return r.status === 401 ? status('Please sign in', 'Biostatistics is available to signed-in staff.', ['Go to sign in', '/bahmni/home/index.html#/login'])
+          : status('Not available for this account', 'Your role does not include Biostatistics. An administrator can add the "app:vipers-biostatistics" privilege to your role (doctors and administrators have it).', ['Back to Home', '/bahmni-v2/home/']);
+      }
+      if (!r.ok) {
+        DONE = my;
+        if (first || !D || SHOWING !== 'report') { SHOWING = 'status'; return status('Figures not ready yet', 'The statistics are being prepared. Please try again in a minute.', ['Try again', location.pathname]); }
+        return stale('the server answered HTTP ' + r.status);                 // keep the figures, but say they are not current
+      }
+      return r.json().then(function (j) {
+        if (my < DONE) return;
+        DONE = my;
+        if (!(j && j.d && j.days)) return SHOWING === 'report' ? stale('the figures could not be read') : null;
+        if (D && SHOWING === 'report') {
+          // an older build never replaces a newer one (a slow answer can arrive after a faster, later one)
+          if (j.generated && D.generated && Date.parse(j.generated) < Date.parse(D.generated)) return;
+          if (j.generated === D.generated) return stale(null);                // nothing new: live again if a check had failed
+          if (!first && picking()) { PENDING = j; setTimeout(flush, PICK_MS); return; }   // picking dates right now: redraw just after
+        }
+        apply(j);                                                              // also after a sign-in or error screen, even if unchanged
+      });
+    }).catch(function () {
+      if (my < DONE) return;
+      DONE = my;
+      if (first || !D || SHOWING !== 'report') { SHOWING = 'status'; return status('Could not load the figures', 'Check the connection and try again.', ['Try again', location.pathname]); }
+      stale('no answer from the server');
+    });
   }
+  // SEQ/DONE: only the newest check's answer counts. SHOWING: 'report' once figures are on screen, 'status' for a
+  // sign-in or error screen. LIVE_ERR: why the last check failed (the Live label then says the figures are not current).
+  var SEQ = 0, DONE = 0, SHOWING = 'none', LIVE_ERR = null;
+  function stale(why) {
+    LIVE_ERR = why || null;
+    var p = document.getElementById ? document.getElementById('bs-live') : null;
+    if (p) paintLive(p);
+  }
+  // New figures wait only while someone is actually choosing dates (a key, click or change in the
+  // last few seconds); a date box that merely keeps the focus afterwards must not stop live updates.
+  var PENDING = null, lastPick = 0, PICK_MS = 8000;
+  function rangeInput(a) { return a && a.closest && a.closest('.bs-range') ? a : null; }
+  function picking() { return !!rangeInput(document.activeElement) && Date.now() - lastPick < PICK_MS; }
+  function apply(j) {
+    var list = document.querySelectorAll('.bs-range input'), a = rangeInput(document.activeElement);
+    var idx = a ? Array.prototype.indexOf.call(list, a) : -1;
+    PENDING = null; LIVE_ERR = null; D = j; SHOWING = 'report'; render();
+    if (idx >= 0) { var n = document.querySelectorAll('.bs-range input')[idx]; if (n) try { n.focus({ preventScroll: true }); } catch (e) { n.focus(); } }
+  }
+  function flush() { if (!PENDING) return; if (picking()) setTimeout(flush, 2000); else apply(PENDING); }
+  ['input', 'change', 'keydown', 'pointerdown'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (rangeInput(e.target)) lastPick = Date.now(); }, true);
+  });
+  document.addEventListener('focusout', function () { setTimeout(function () { if (PENDING && !picking()) apply(PENDING); }, 50); });
   function start() {
     if (!S) return status('Biostatistics could not start', 'A required file did not load. Please reload the page.', ['Reload', location.pathname]);
     load(true);
     setInterval(function () { if (!document.hidden) load(false); }, REFRESH_MS);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && D) load(false); });   // back on the tab: catch up now
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

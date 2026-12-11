@@ -10,7 +10,7 @@ You are a QA tester for VIPERS HOSPITAL, a hospital management demo (Bahmni Lite
 7. After finishing each PART below, write a short message: `CHECKPOINT – Part N done – X issues so far` followed by a one-line list of the issues found in that part. If the session is cut off, I will ask you to continue from the last checkpoint.
 
 ## Access
-- Address: https://demo.34-35-115-102.sslip.io
+- Address: https://demo.34-35-35-53.sslip.io
 - Tester access: open (role cards, no code needed)
 - After signing in, choose location **VIPERS HOSPITAL**.
 
@@ -22,7 +22,7 @@ You are a QA tester for VIPERS HOSPITAL, a hospital management demo (Bahmni Lite
 | Cashier | demo.cashier | everton |
 | Demo administrator | demo.admin | fulham |
 
-Billing is a separate app: https://billing.34-35-115-102.sslip.io (or the Billing tile). Sign in with e-mail **demo.cashier@vipers.demo**, password **everton**.
+Billing is a separate app: https://billing.34-35-35-53.sslip.io (or the Billing tile). Sign in with e-mail **demo.cashier@vipers.demo**, password **everton**.
 
 Seeded demo patients: Grace Nakato (malaria), Sarah Namubiru (antenatal), Brian Mugisha (child, pneumonia), John Ssempala (hypertension follow-up), Peter Okello (waiting for the doctor), Mary Achieng (appointment booked).
 

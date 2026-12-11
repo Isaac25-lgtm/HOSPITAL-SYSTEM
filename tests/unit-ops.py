@@ -316,3 +316,17 @@ assert stop and "'2026-11-20 09:59:59'" in stop[0] and "'uuid-amlo'" in stop[0] 
 assert g.db.sql.index(('openmrs', stop[0])) == 0 and calls[-1][1].endswith('EncounterBundle')
 _hc.HTTPSConnection = _real_conn
 print('PASS | generator waits out rate limits, re-adds customers the sync dropped, and ends a running course before re-prescribing')
+
+# Codex hospital review 2026-12-11 (HOSPITAL-SYSTEM-REVIEW-af440fa.md): structural guarantees that must not regress
+cl, bk, ex, pm2, br = rd('cleanup-test-data.sh'), rd('backup.sh'), rd('09-expiry.sh'), rd('production-mode.sh'), rd('07-branding.sh')
+assert cl.index('flock -w') < cl.index('= public-demo ]') < cl.index('source /opt/vipers/secrets/vipers.env') and 'is-tenant' in cl, \
+    'test cleanup: lock, then public-demo profile, before any record is touched'
+assert "[ \"$(docker inspect -f '{{.State.Status}}' \"$c\" 2>/dev/null)\" = running ] || continue" not in bk and 'state of $c is' in bk \
+    and bk.index('BACKUP ABORTED') < bk.index('dump bahmni-lite-openmrsdb-1 openmrs'), 'backup: unknown writer state aborts before capture'
+run = ex[ex.index("<<'RUN'"):ex.index('\nRUN\n')]
+assert 'ExecStart=/bin/bash /opt/vipers/scripts/vipers-expiry-run.sh' in ex and run.index('flock -w') < run.rindex('= production ]') < run.index('shutdown -h'), \
+    'expiry: re-checks production under the lock right before the power-off'
+assert pm2.index('systemctl stop vipers-expiry.service') < pm2.index('# 2. retire') and 'shutdown -c' in pm2, 'production switch stops a running expiry and cancels its power-off'
+assert br.count('if $adt != "" then .adt = ($adt | fromjson) else . end') == 2 and 'docker restart bahmni-lite-bahmni-config-1' in br and 'VIPERS overlay not applied' in br, \
+    'branding keeps the In-Patient tile, restarts bahmni-config and verifies the overlay is live'
+print('PASS | hospital review fixes: cleanup demo-only, backup aborts on unknown writer state, expiry rechecks production, tile kept, overlay verified')

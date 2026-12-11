@@ -8,10 +8,11 @@ daily counts - no names, identifiers or free text ever leave the databases:
 
 Every series is a dense list with one value per day from `first` to `last` (East Africa Time), so the page can
 add days up into weeks, months and quarters. Measures that cannot be added up (medians) travel as small
-per-event lists of [day index, value] instead. Run by vipers-stats.timer every 10 minutes and after a demo reset.
+per-event lists of [day index, value] instead. Run by vipers-stats.timer every 20 seconds with --if-changed (a full build only when the records changed) and after a demo reset.
 
     stats-build.py            build and replace the file (atomically)
     stats-build.py --print    print the JSON instead of writing it
+    stats-build.py --if-changed   rebuild only if the records changed (or the day turned, or the file is 10 min old)
 """
 import json
 import math
@@ -415,9 +416,52 @@ def concept_names(O, ids):
     return out
 
 
+STATE = os.environ.get('VIPERS_STATS_STATE', '/var/lib/vipers/stats-fingerprint')
+MAX_AGE_S = 120                      # rebuild at least every 2 minutes even when nothing seems to have changed: the
+                                     # fingerprint is a cheap summary and cannot see every edit (Codex audit 12 Dec 2026)
+
+
+def fingerprint(db, today):
+    """A cheap summary of everything the page counts: row counts, newest ids and newest change times of the clinical
+    and billing tables (a new visit, a saved consultation, a lab result, an admission, a cancelled appointment, an
+    invoice or a payment all move it). Two small queries, a fraction of a second; the full build takes seconds.
+    Diagnoses are counted separately (count, voided, confirmed): an edited or removed diagnosis need not move any
+    other id or time. Anything still unseen is picked up by the rebuild every MAX_AGE_S."""
+    o = db.rows('openmrs', """select concat_ws('|',
+        (select count(*) from visit), (select max(date_changed) from visit), (select max(date_voided) from visit),
+        (select max(encounter_id) from encounter), (select max(date_changed) from encounter), (select max(date_voided) from encounter),
+        (select max(obs_id) from obs), (select max(date_voided) from obs),
+        (select count(*) from encounter_diagnosis), (select sum(voided) from encounter_diagnosis),
+        (select sum(certainty = 'CONFIRMED') from encounter_diagnosis),
+        (select max(order_id) from orders), (select max(date_stopped) from orders), (select max(date_voided) from orders),
+        (select count(*) from patient_appointment), (select max(date_changed) from patient_appointment),
+        (select count(*) from bed_patient_assignment_map), (select max(date_changed) from bed_patient_assignment_map),
+        (select max(date_stopped) from bed_patient_assignment_map),
+        (select max(patient_id) from patient), (select max(date_changed) from person), (select max(date_voided) from patient));""")
+    c = db.rows('crater', """select concat_ws('|',
+        (select count(*) from invoices), (select max(updated_at) from invoices),
+        (select count(*) from payments), (select max(updated_at) from payments),
+        (select count(*) from invoice_items), (select max(updated_at) from invoice_items),
+        (select count(*) from customers), (select max(updated_at) from customers));""")
+    return f"{today.isoformat()}#{o[0][0] if o else ''}#{c[0][0] if c else ''}"
+
+
 def main():
     today = datetime.now(TZ).date()
-    data = collect(Db(read_env(SECRETS)), today)
+    db = Db(read_env(SECRETS))
+    fp = None
+    if '--if-changed' in sys.argv:
+        # live mode (vipers-stats.timer, every 20 seconds): rebuild only when the records changed, the day turned, or
+        # the file is older than MAX_AGE_S (2 min) - so the page follows the staff's work within about half a minute
+        fp = fingerprint(db, today)
+        try:
+            same = open(STATE).read() == fp
+            fresh = (datetime.now().timestamp() - os.stat(OUT).st_mtime) < MAX_AGE_S
+        except OSError:
+            same = fresh = False
+        if same and fresh:
+            return
+    data = collect(db, today)
     text = json.dumps(data, separators=(',', ':'))
     if '--print' in sys.argv:
         print(text)
@@ -428,6 +472,11 @@ def main():
         f.write(text)
     os.chmod(tmp, 0o644)
     os.replace(tmp, OUT)
+    if fp is not None:
+        os.makedirs(os.path.dirname(STATE), exist_ok=True)
+        with open(STATE + '.tmp', 'w') as f:
+            f.write(fp)
+        os.replace(STATE + '.tmp', STATE)
     print(f'stats: {data["days"]} days ({data["first"]} to {data["last"]}), {sum(data["d"]["visits"])} outpatient visits, '
           f'{len(text) // 1024} KB -> {OUT}')
 

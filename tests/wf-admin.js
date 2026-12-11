@@ -7,9 +7,17 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
   const { b, page, errors } = await browser({ width: 1366, height: 900 });
   try {
     await login(page, 'demo.admin', 'fulham');
+    // wait for the Home tiles, then read their titles only (each tile also carries a one-line description)
+    await page.waitForSelector('a[class*="AppTile_tile"] h2', { timeout: 60000 }).catch(() => {});
     await page.waitForTimeout(2000);
-    const tiles = await page.$$eval('a', as => as.filter(a => a.offsetParent && !a.closest('#vipers-root')).map(a => a.innerText.trim()).filter(Boolean));
+    const tiles = await page.$$eval('a', as => as.filter(a => a.offsetParent && !a.closest('#vipers-root'))
+      .map(a => { const h = a.querySelector('h2'); return (h ? h.innerText : a.innerText).trim(); }).filter(Boolean));
     ok('Demo admin home shows admin modules (no AtomFeed console)', tiles.includes('Admin') && tiles.includes('Form Builder') && tiles.includes('Billing') && !tiles.includes('AtomFeed Console'), tiles.join(', '));
+    // the administrator sees every section, in the order of the patient's journey (owner, 12 Dec 2026)
+    const JOURNEY = ['Registration', 'Clinical', 'Lab Entry', 'In-Patient', 'Billing', 'Appointment Scheduling', 'Patient Documents', 'Reports', 'Admin', 'Form Builder', 'Biostatistics'];
+    const seen = tiles.filter(t => JOURNEY.includes(t));
+    ok('Home tiles: every section shown, in journey order (Registration ... Patient Documents, then Reports, Admin, Form Builder, Biostatistics)',
+      JSON.stringify(seen) === JSON.stringify(JOURNEY), seen.join(' > '));
     await shot(page, 'wf-adm-1-home');
 
     await page.goto(BASE + '/bahmni/admin/#/auditLog', { waitUntil: 'domcontentloaded' });

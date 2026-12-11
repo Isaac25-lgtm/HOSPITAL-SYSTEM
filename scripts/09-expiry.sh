@@ -16,8 +16,23 @@ Description=VIPERS HOSPITAL demo expiry: final backup, then power off
 [Service]
 Type=oneshot
 Environment=VIPERS_EXPECTED_HOST=%H
-ExecStart=/bin/bash -c '/opt/vipers/scripts/backup.sh final-$(date +%%Y%%m%%d) >/var/log/vipers-expiry.log 2>&1; /usr/sbin/shutdown -h +1 "VIPERS demo period ended"'
+ExecStart=/bin/bash /opt/vipers/scripts/vipers-expiry-run.sh
 EOF
+# The expiry action re-checks the profile when it runs, under the maintenance lock, right before it schedules the
+# power-off. A demo switched to production meanwhile (production-mode.sh holds the same lock, writes the marker, then
+# stops this service and cancels a power-off already scheduled) never shuts down (Codex hospital review 2026-12-11).
+install -d -m 755 /opt/vipers/scripts
+cat > /opt/vipers/scripts/vipers-expiry-run.sh <<'RUN'
+#!/bin/bash
+P=${VIPERS_PROFILE_FILE:-/opt/vipers/profile}
+[ "$(cat "$P" 2>/dev/null)" = production ] && { echo "$(date '+%F %T') production server: demo expiry skipped"; exit 0; }
+/opt/vipers/scripts/backup.sh "final-$(date +%Y%m%d)" >/var/log/vipers-expiry.log 2>&1   # takes the lock itself
+exec 9>"${VIPERS_OPS_LOCK:-/run/vipers-ops.lock}"
+flock -w 900 9 || { echo "$(date '+%F %T') maintenance lock busy: power-off not scheduled" >>/var/log/vipers-expiry.log; exit 1; }
+[ "$(cat "$P" 2>/dev/null)" = production ] && { echo "$(date '+%F %T') switched to production: power-off cancelled" >>/var/log/vipers-expiry.log; exit 0; }
+/usr/sbin/shutdown -h +1 "VIPERS demo period ended"
+RUN
+chmod 755 /opt/vipers/scripts/vipers-expiry-run.sh
 cat > /etc/systemd/system/vipers-expiry.timer <<EOF
 [Unit]
 Description=VIPERS HOSPITAL demo expiry at $EXPIRY EAT

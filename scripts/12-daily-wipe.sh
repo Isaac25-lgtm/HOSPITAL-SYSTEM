@@ -1,10 +1,12 @@
 #!/bin/bash
-# Shared public demo only: wipe visitors' data every night at 03:00 EAT, let visitors reset the demo themselves
-# ("Reset demo" button, at most once per DEMO_RESET_COOLDOWN_MINUTES, default 30), and keep no backups of visitors' data.
+# Shared public demo only: let visitors reset the demo themselves ("Reset demo" button, at most once per
+# DEMO_RESET_COOLDOWN_MINUTES, default 30) back to the baseline (the demo hospital and its fictional history), and keep
+# no backups of visitors' data. Nothing is erased on a schedule: the owner removed the nightly 03:00 wipe on
+# 11 Dec 2026 - visitors' entries stay until someone presses Reset demo (and the history's dates move forward then).
 # Needs the clean "baseline" backup (seed the demo, then backup.sh baseline). Run after 03-edge.sh and 08-install-ops.sh.
 # Marks the server profile "public-demo" (/opt/vipers/profile): the wipe runs only there, and 08-install-ops.sh turns the
 # nightly backup off only there. NEVER on a hospital's server: production-mode.sh switches all of this off for good.
-# Undo: systemctl disable --now vipers-wipe.timer vipers-wipe.path; set DEMO_RESET_ENABLED=false in edge.env;
+# Undo: systemctl disable --now vipers-wipe.path; set DEMO_RESET_ENABLED=false in edge.env;
 #       rm /opt/vipers/profile; systemctl enable --now vipers-backup.timer
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 set -e
@@ -23,7 +25,13 @@ sed -i 's/\r$//' /opt/vipers/scripts/demo-wipe.sh
 install -d -m 750 -o 1000 -g 1000 /opt/vipers/edge/requests
 install -d -m 755 -o root -g root /opt/vipers/edge/reset-status
 rm -f /opt/vipers/edge/requests/status.json /opt/vipers/edge/requests/status.json.tmp   # (older layout kept it in the inbox)
-[ -f /opt/vipers/edge/reset-status/status.json ] || { printf '{"state":"idle","lastReset":"","nightly":"03:00"}\n' > /opt/vipers/edge/reset-status/status.json; chmod 644 /opt/vipers/edge/reset-status/status.json; }
+[ -f /opt/vipers/edge/reset-status/status.json ] || { printf '{"state":"idle","lastReset":""}\n' > /opt/vipers/edge/reset-status/status.json; chmod 644 /opt/vipers/edge/reset-status/status.json; }
+# an older installation wrote "nightly":"03:00" into the status; drop it (there is no nightly erase any more)
+if grep -q '"nightly"' /opt/vipers/edge/reset-status/status.json 2>/dev/null; then
+  jq -c 'del(.nightly)' /opt/vipers/edge/reset-status/status.json > /opt/vipers/edge/reset-status/status.json.tmp \
+    && chmod 644 /opt/vipers/edge/reset-status/status.json.tmp \
+    && mv -f /opt/vipers/edge/reset-status/status.json.tmp /opt/vipers/edge/reset-status/status.json
+fi
 
 cat > /etc/systemd/system/vipers-wipe.service <<'EOF'
 [Unit]
@@ -35,15 +43,9 @@ Environment=VIPERS_EXPECTED_HOST=%H
 ExecStart=/bin/bash -c '/opt/vipers/scripts/demo-wipe.sh >>/var/log/vipers-wipe.log 2>&1'
 TimeoutStartSec=45min
 EOF
-cat > /etc/systemd/system/vipers-wipe.timer <<'EOF'
-[Unit]
-Description=Wipe the VIPERS shared demo every night at 03:00 EAT
-[Timer]
-OnCalendar=*-*-* 03:00:00 Africa/Kampala
-Persistent=true
-[Install]
-WantedBy=timers.target
-EOF
+# no nightly timer (owner decision 11 Dec 2026); remove one left by an earlier installation
+systemctl disable --now vipers-wipe.timer >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/vipers-wipe.timer
 cat > /etc/systemd/system/vipers-wipe.path <<'EOF'
 [Unit]
 Description=Reset the VIPERS shared demo when a visitor asks for it
@@ -54,7 +56,7 @@ Unit=vipers-wipe.service
 WantedBy=paths.target
 EOF
 systemctl daemon-reload
-systemctl enable --now vipers-wipe.timer vipers-wipe.path
+systemctl enable --now vipers-wipe.path
 systemctl disable --now vipers-backup.timer 2>/dev/null || true      # (08-install-ops.sh decides the same from the profile)
 
 # the Reset demo button (add-on) is switched on in edge.env; 03-edge.sh keeps DEMO_* settings when it regenerates it

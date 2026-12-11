@@ -6,7 +6,7 @@
 #              invoice + payment, admission -> transfer -> discharge
 #   then: per-patient and per-visit consistency (databases), totals before/after, what the dashboards display,
 #   and the Biostatistics figures recounted independently (stats-check.py).
-# Prints PASS/FAIL lines and a summary; exits 1 on any failure. Test data is removed by the nightly wipe (public demo).
+# Prints PASS/FAIL lines and a summary; exits 1 on any failure. Test data stays until Reset demo or cleanup-test-data.sh (public demo).
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || { [ "$(uname -s)" = Linux ] || exit 1; }
 set +e -uo pipefail   # (00-guard.sh turns on errexit; these checks must run on after a failing command)
 N="${1:-3}"
@@ -85,17 +85,23 @@ for i in $(seq 1 "$N"); do
   noconsult=$(O "select count(*) from visit v join visit_type t on t.visit_type_id=v.visit_type_id where v.patient_id=$PID and v.voided=0 and t.name='OPD' and not exists (select 1 from encounter e join encounter_type et on et.encounter_type_id=e.encounter_type where e.visit_id=v.visit_id and e.voided=0 and et.name='Consultation')")
   [ "${noconsult:-1}" = 0 ]; check "$L: every OPD visit has its consultation" $? "visits without one: $noconsult"
   labs=$(O "select count(*) from orders o join order_type t on t.order_type_id=o.order_type_id where t.name='Lab Order' and o.patient_id=$PID and o.voided=0 and o.order_action='NEW'")
-  # (Lab Entry records a result as its own LAB_RESULT encounter in the visit; results are not linked to the order row)
-  pending=$(O "select count(distinct e.visit_id) from orders o join order_type t on t.order_type_id=o.order_type_id join encounter e on e.encounter_id=o.encounter_id where t.name='Lab Order' and o.patient_id=$PID and o.voided=0 and not exists (select 1 from encounter r join encounter_type rt on rt.encounter_type_id=r.encounter_type where r.visit_id=e.visit_id and r.voided=0 and rt.name='LAB_RESULT')")
-  [ "${labs:-0}" -ge 2 ] && [ "${pending:-1}" = 0 ]; check "$L: every visit with a lab order has its lab result" $? "$labs ordered, $pending visit(s) without a result"
+  # Lab Entry records a result as its own LAB_RESULT encounter in the visit, not linked to the order row; its result obs
+  # carries the ordered test's concept (a panel's results sit in a group with that concept). Each ordered test must
+  # have ITS OWN result in the same visit: one test's result must not satisfy another (Codex hospital review 2026-12-11).
+  pending=$(O "select count(*) from orders o join order_type t on t.order_type_id=o.order_type_id join encounter e on e.encounter_id=o.encounter_id where t.name='Lab Order' and o.patient_id=$PID and o.voided=0 and o.order_action='NEW' and not exists (select 1 from obs r left join obs g on g.obs_id=r.obs_group_id join encounter re on re.encounter_id=r.encounter_id join encounter_type rt on rt.encounter_type_id=re.encounter_type where re.visit_id=e.visit_id and re.voided=0 and r.voided=0 and rt.name='LAB_RESULT' and (r.concept_id=o.concept_id or g.concept_id=o.concept_id))")
+  [ "${labs:-0}" -ge 2 ] && [ "${pending:-1}" = 0 ]; check "$L: every ordered lab test has its own result in its visit" $? "$labs ordered, $pending without a result for that test"
   drugs=$(O "select count(*) from orders o join order_type t on t.order_type_id=o.order_type_id where t.name='Drug Order' and o.patient_id=$PID and o.voided=0 and o.order_action='NEW'")
   [ "${drugs:-0}" -ge 2 ]; check "$L: prescriptions in both visits" $? "$drugs drug order(s)"
   now1=$(O "select count(*) from obs where voided=0 and encounter_id in (select encounter_id from encounter where visit_id=${V1ID[$i]:-0})")
   [ "$now1" = "${V1OBS[$i]}" ]; check "$L: visit 1 history unchanged after visit 2" $? "${V1OBS[$i]} observations then, $now1 now"
   appt=$(O "select count(*) from patient_appointment where patient_id=$PID and voided=0")
   [ "${appt:-0}" -ge 1 ]; check "$L: appointment booked" $? "$appt"
-  docs=$(O "select count(*) from encounter e join encounter_type t on t.encounter_type_id=e.encounter_type where e.patient_id=$PID and e.voided=0 and t.name='Patient Document'")
-  [ "${docs:-0}" -ge 1 ]; check "$L: document stored" $? "$docs"
+  # (Bahmni 2.0 keeps an upload as a document_reference with content pointing at the file in the document volume;
+  #  the journey uploads one referral letter, in visit 2) - the record AND its file must exist
+  docf=$(O "select c.content_url from document_reference d join document_reference_content c on c.document_reference_id=d.document_reference_id where d.subject_id=$PID and d.voided=0 and c.voided=0")
+  ndoc=$(echo "$docf" | grep -c .); nfile=0
+  while IFS= read -r f; do [ -n "$f" ] && [ -s "/var/lib/docker/volumes/bahmni-lite_bahmni-document-images/_data/$f" ] && nfile=$((nfile + 1)); done <<<"$docf"
+  [ "$ndoc" = 1 ] && [ "$nfile" = 1 ]; check "$L: the uploaded document is on the record and its file is stored" $? "$ndoc document(s), $nfile file(s) present"
   cust=$(C "select id from customers where name like '%$L%'")
   ncust=$(echo "$cust" | grep -c .); ninv=$(C "select count(*) from invoices where customer_id='${cust%%$'\n'*}'"); npay=$(C "select count(*) from payments where customer_id='${cust%%$'\n'*}'")
   [ "$ncust" = 1 ] && [ "$ninv" = 2 ] && [ "$npay" = 2 ]; check "$L: billing - one customer, one invoice and one payment per visit" $? "customers $ncust, invoices $ninv, payments $npay"

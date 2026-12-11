@@ -1,45 +1,32 @@
-// Run every configured report (as demo.admin) + "Print latest medications" (as demo.doctor).
+// Run every configured report (as demo.admin) and check what comes back, not just HTTP 200. Exit 1 on any failure.
+// (Printing of prescriptions and registration cards: wf-prints.js.)
 const { browser, login, BASE } = require('./lib');
+let failed = 0;
+const ok = (step, pass, note = '') => { if (!pass) failed++; console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
+const day = back => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(Date.now() - back * 86400e3));   // yyyy-mm-dd in Kampala
 (async () => {
-  let { b, page } = await browser({ width: 1366, height: 768 });
-  await login(page, 'demo.admin', 'fulham');
-  await page.goto(BASE + '/bahmni/reports/#/dashboard/reports', { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(4000);
-  const cfg = await page.evaluate(() => fetch('/bahmni_config/openmrs/apps/reports/reports.json').then(r => r.json()).catch(() => ({})));
-  const names = Object.values(cfg).map(r => r.name).filter(Boolean);
-  console.log(`reports configured: ${names.length}`);
-  const d = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - 30 * 86400e3).toISOString().slice(0, 10);
-  let ok = 0;
-  for (const n of names) {
-    const url = `${BASE}/bahmnireports/report?name=${encodeURIComponent(n)}&startDate=${from}&endDate=${d}&responseType=text/html&paperSize=A4&appName=reports`;
-    const t = Date.now();
-    const r = await page.request.get(url, { timeout: 120000 }).catch(e => ({ status: () => 0, text: async () => e.message }));
-    const body = await r.text();
-    const good = r.status() === 200 && !/Internal Server Error|Exception|Could not authenticate/i.test(body);
-    if (good) ok++;
-    console.log(`${good ? 'PASS' : 'FAIL'} | report "${n}" | HTTP ${r.status()} ${Date.now() - t} ms${good ? '' : ' | ' + body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 140)}`);
-  }
-  console.log(`REPORTS ${ok}/${names.length} ran successfully`);
+  const { b, page, errors } = await browser({ width: 1366, height: 768 });
+  try {
+    await login(page, 'demo.admin', 'fulham');
+    await page.goto(BASE + '/bahmni/reports/#/dashboard/reports', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(4000);
+    const cfg = await page.evaluate(() => fetch('/bahmni_config/openmrs/apps/reports/reports.json').then(r => r.json()).catch(() => ({})));
+    const names = Object.values(cfg).map(r => r.name).filter(Boolean);
+    ok('reports are configured', names.length > 0, `${names.length}`);
+    const screen = await page.evaluate(() => document.body.innerText);
+    ok('every configured report is listed on the Reports screen', names.every(n => screen.includes(n)), names.filter(n => !screen.includes(n)).join(', ') || 'all listed');
+    const from = day(30), to = day(0);
+    for (const n of names) {
+      const t = Date.now();
+      const r = await page.request.get(`${BASE}/bahmnireports/report?name=${encodeURIComponent(n)}&startDate=${from}&endDate=${to}&responseType=text/html&paperSize=A4&appName=reports`, { timeout: 120000 }).catch(e => ({ status: () => 0, text: async () => e.message }));
+      const body = await r.text(), plain = body.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+      const good = r.status() === 200 && /<table/i.test(body) && plain.length > 20 && !/Internal Server Error|Exception|Could not authenticate/i.test(plain);
+      ok(`report "${n}": a real report comes back`, good, `HTTP ${r.status()} ${Date.now() - t} ms; ${plain.length} characters; ${plain.slice(0, 110)}`);
+    }
+  } catch (e) { ok('Unexpected error', false, e.message.split('\n')[0]); }
+  const bad = [...new Set(errors)];
+  ok('no uncaught page errors or 5xx', bad.length === 0, bad.slice(0, 4).join(' || ') || 'none');
   await b.close();
-
-  ({ b, page } = await browser({ width: 1366, height: 768 }));
-  await login(page, 'demo.doctor', 'arsenal');
-  await page.goto(`${BASE}/bahmni-v2/clinical/${process.env.PATIENT}`, { waitUntil: 'domcontentloaded' });
-  const btn = page.locator('button:has-text("Print latest medications")');
-  await btn.waitFor({ timeout: 60000 });
-  const errs = []; page.on('response', r => { if (r.status() >= 400 && !/patientImage/.test(r.url())) errs.push(`${r.status()} ${r.url().replace(BASE, '').slice(0, 90)}`); });
-  for (let i = 1; i <= 3; i++) {
-    const t = Date.now();
-    const got = await Promise.race([
-      page.waitForEvent('download', { timeout: 60000 }).then(dl => `download ${dl.suggestedFilename()}`),
-      page.waitForEvent('popup', { timeout: 60000 }).then(p => `popup ${p.url().slice(0, 60)}`),
-      page.waitForResponse(r => /template-service|print|pdf/i.test(r.url()), { timeout: 60000 }).then(r => `response ${r.status()} ${r.url().replace(BASE, '').slice(0, 70)}`),
-      btn.click().then(() => new Promise(() => {})),
-    ]).catch(e => 'nothing: ' + e.message.split('\n')[0]);
-    const toast = await page.locator('text=/server encountered an error/i').count();
-    console.log(`print attempt ${i}: ${got} (${Date.now() - t} ms)${toast ? ' + ERROR TOAST' : ''}`);
-    await page.waitForTimeout(3000);
-  }
-  console.log('HTTP errors seen:', JSON.stringify(errs.slice(0, 8)));
-  await b.close();
+  console.log(failed ? `RESULT: ${failed} failed` : 'ALL PASSED');
+  process.exitCode = failed ? 1 : 0;
 })();

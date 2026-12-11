@@ -43,12 +43,22 @@ async function openAdmitted(page, id) {
   return true;
 }
 async function movementOptions(page) { return page.$$eval("select option", os => os.map(o => o.textContent.trim())); }
-async function discharge(page) {
+// Discharge, then answer the "close the visit too?" choice (Codex audit 12 Dec: discharged visits stayed open).
+// Returns what happened: { dialog, closed, msg }.
+async function discharge(page, closeVisit = true) {
   await page.selectOption("select", { label: "Discharge Patient" });
   await page.locator("button:has-text(\"Discharge\")").last().click();
   const y = page.locator("button:has-text(\"Yes\")");
   if (await y.waitFor({ state: "visible", timeout: 5000 }).then(() => true).catch(() => false)) await y.click();
-  await page.waitForTimeout(4000);
+  const dlg = page.locator("#vipers-root .vp-discharge-dialog");
+  const dialog = await dlg.waitFor({ state: "visible", timeout: 20000 }).then(() => true).catch(() => false);
+  if (!dialog) return { dialog, closed: false, msg: "no close-visit choice shown" };
+  if (!closeVisit) { await dlg.locator("button", { hasText: "Keep the visit open" }).click(); return { dialog, closed: false, msg: "kept open" }; }
+  await dlg.locator("button", { hasText: "Close the visit now" }).click();
+  const closed = await page.locator("#vipers-root .vp-discharge-dialog .vp-del-msg", { hasText: "Visit closed." }).waitFor({ timeout: 20000 }).then(() => true).catch(() => false);
+  const msg = closed ? "Visit closed." : await dlg.locator(".vp-del-msg").innerText().catch(() => "dialog gone");
+  await page.waitForTimeout(1500);
+  return { dialog, closed, msg };
 }
 
 (async () => {
@@ -107,11 +117,21 @@ async function discharge(page) {
     const a2 = await assignBed(page, 'Female Ward');
     ok('Transfer to another ward (Female Ward)', /(assigned|transferred)/i.test(a2), a2);
 
-    // discharge
+    // discharge, choosing "Close the visit now"
     await openAdmitted(page, id);
-    await discharge(page);
+    const ipdBefore = await api(page, `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=false&v=custom:(uuid,visitType:(display))`);
+    const ipd = (ipdBefore.results || []).find(v => v.visitType.display === 'IPD');
+    const d = await discharge(page, true);
+    ok('Discharge offers the explicit "close the visit" choice', d.dialog, d.msg);
+    ok('Close the visit now: the screen confirms "Visit closed."', d.closed, d.msg);
+    const after = ipd ? await api(page, `/openmrs/ws/rest/v1/visit/${ipd.uuid}?v=custom:(uuid,stopDatetime)`) : {};
+    ok('Server: the IPD visit has an end time', !!(ipd && after.stopDatetime), ipd ? `stopDatetime=${after.stopDatetime}` : 'no IPD visit found before discharge');
+    const act = await api(page, `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=false&v=custom:(uuid,visitType:(display))`);
+    ok('Server: the patient has no open visit left', (act.results || []).length === 0, (act.results || []).map(v => v.visitType.display).join(',') || 'none open');
     const ws = await api(page, '/openmrs/ws/rest/v1/admissionLocation?v=full');
     const occupied = (ws.results || []).flatMap(w => (w.bedLayouts || []).filter(x => x.status === 'OCCUPIED').map(x => x.bedNumber));
+    const mine = (ws.results || []).flatMap(w => (w.bedLayouts || []).filter(x => x.status === 'OCCUPIED' && JSON.stringify(x).includes(id)));
+    ok('Server: no bed is still held by this patient', mine.length === 0, mine.map(x => x.bedNumber).join(',') || 'none');
     await page.goto(`${BASE}/bahmni/adt/#/home`, { waitUntil: 'domcontentloaded' });
     await page.locator('.tab-item a', { hasText: /Admitted/ }).first().click();
     await page.waitForTimeout(2500);
@@ -122,4 +142,7 @@ async function discharge(page) {
   if (errors.length) console.log('ERRORS', [...new Set(errors)].slice(0, 4).join(' | '));
   await b.close();
   console.log('RESULTS ' + JSON.stringify(results));
+  const bad = results.filter(r => !r.pass).length;
+  console.log(bad ? `RESULT: ${bad} failed` : 'ALL PASSED');
+  process.exitCode = bad ? 1 : 0;
 })();

@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| Web address | **https://demo.34-35-115-102.sslip.io** (switches to **https://demo.motionimprints.tech** once its DNS record is added) |
+| Web address | **https://demo.34-35-35-53.sslip.io** (switches to **https://demo.motionimprints.tech** once its DNS record is added) |
 | Passwords | **None needed.** Click the card for your role. |
 | Works on | Chrome, Edge, Firefox or Safari on a laptop, tablet or phone. Nothing to install. |
 
@@ -28,7 +28,7 @@ To switch role: log out (top right, *Hi, …* > Logout) and click another card.
 
 ## 3. Billing
 
-Billing is a separate application (https://billing.34-35-115-102.sslip.io). Click **Enter Billing as Cashier**. Patients registered in VIPERS HOSPITAL appear in Billing automatically as customers. Prices are in Uganda Shillings (UGX).
+Billing is a separate application (https://billing.34-35-35-53.sslip.io). Click **Enter Billing as Cashier**. Patients registered in VIPERS HOSPITAL appear in Billing automatically as customers. Prices are in Uganda Shillings (UGX).
 
 ## 4. Good to know
 

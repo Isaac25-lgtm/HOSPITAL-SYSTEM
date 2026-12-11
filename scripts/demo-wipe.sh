@@ -1,6 +1,6 @@
 #!/bin/bash
-# Shared public demo: put the clean demo back and remove everything that could keep visitors' data for more than a day.
-# Runs every night at 03:00 EAT (vipers-wipe.timer) and when a visitor presses "Reset demo" (vipers-wipe.path sees the
+# Shared public demo, on request only ("Reset demo"): put the clean demo hospital and its history back, and remove visitors' entries and logs.
+# Runs when a visitor presses "Reset demo" (vipers-wipe.path sees the
 # request file the add-on writes into its inbox /opt/vipers/edge/requests). Installed by 12-daily-wipe.sh.
 #   1. restore the "baseline" backup (made-up demo patients, price list) over the databases and uploaded files
 #   2. restart the MySQL binary logs (max 1 day), empty the log files inside OpenMRS and the web proxy and every
@@ -23,13 +23,13 @@ ST=/opt/vipers/edge/reset-status         # root-owned, read-only for the add-on
 install -d -m 755 -o root -g root "$ST"
 LAST=$(jq -r '.lastReset // empty' "$ST/status.json" 2>/dev/null || true)
 B=/opt/vipers/backups
-# restore points visitors can choose: "history" = baseline (also every night), "empty" = baseline-empty, when present
+# restore points visitors can choose: "history" = baseline (the default), "empty" = baseline-empty, when present
 STARTS='"history"'; [ -L "$B/baseline-empty.current" ] && STARTS='"history","empty"'
 status() {   # status STATE LAST-RESET: atomic publish (temporary file in the same root-owned directory, then rename)
   local t; t=$(mktemp "$ST/.status.XXXXXX") || return 1
-  printf '{"state":"%s","lastReset":"%s","nightly":"03:00","starts":[%s]}\n' "$1" "$2" "$STARTS" > "$t" && chmod 644 "$t" && mv -f "$t" "$ST/status.json"
+  printf '{"state":"%s","lastReset":"%s","starts":[%s]}\n' "$1" "$2" "$STARTS" > "$t" && chmod 644 "$t" && mv -f "$t" "$ST/status.json"
 }
-WHY=nightly; NAME=baseline
+WHY=manual; NAME=baseline
 if [ -e "$INBOX/reset" ] || [ -L "$INBOX/reset" ]; then
   WHY=visitor
   # the visitor's choice: a regular file only (never follow a link from the web-facing container), at most 512 bytes

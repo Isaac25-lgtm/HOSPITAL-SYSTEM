@@ -1,4 +1,4 @@
-// Shared public demo: nightly-wipe notice on the sign-in cards (desktop + phone) and the "Reset demo" button in the
+// Shared public demo: reset notice (no automatic erase since 11 Dec 2026) on the sign-in cards (desktop + phone) and the "Reset demo" button in the
 // app header and on Billing. Opens the reset dialog and CANCELS it - this test never resets the demo.
 const { browser, shot, BASE, BILLING } = require('./lib');
 const results = [];
@@ -13,7 +13,7 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
       const note = page.locator('#vp-cards .vp-cards-wipe');
       await note.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
       const text = (await note.textContent().catch(() => '')) || '';
-      ok(`${label}: sign-in page shows the nightly-wipe notice`, /erased every night at 3:00 am/.test(text) && /made-up names/i.test(text), text);
+      ok(`${label}: sign-in page shows the reset notice (made-up names, Reset demo, history stays; no nightly erase)`, /Reset demo/.test(text) && /made-up names/i.test(text) && /history/.test(text) && !/3:00 am|every night|nightly/i.test(text), text);
       await shot(page, `reset-notice-${label}`);
     } catch (e) { ok(`${label}: notice`, false, e.message.split('\n')[0]); }
     await b.close();
@@ -37,7 +37,7 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
     const dlg = page.locator('.vp-reset-dialog');
     await dlg.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
     const t = (await dlg.textContent().catch(() => '')) || '';
-    ok('dialog explains what is deleted, the downtime and the nightly reset', /anyone else/.test(t) && /5 to 10 minutes/.test(t) && /3:00 am/.test(t), t.slice(0, 120));
+    ok('dialog explains what is removed, that the history stays, the downtime, and that nothing is erased automatically', /anyone else/.test(t) && /history stay/.test(t) && /5 to 10 minutes/.test(t) && /Nothing is erased automatically/.test(t) && !/3:00 am/.test(t), t.slice(0, 160));
     await shot(page, 'reset-dialog');
     await dlg.locator('button:has-text("Cancel")').click();
     ok('Cancel closes the dialog (no reset requested)', !(await dlg.isVisible().catch(() => false)));

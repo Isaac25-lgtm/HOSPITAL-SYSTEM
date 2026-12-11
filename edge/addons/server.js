@@ -280,6 +280,11 @@ async function chat(req, res) {
   try {
     const { text, usage: u } = await askAI(question, page, role, history, screen, stats);
     addUsage('ai', u.prompt_tokens || 0, u.completion_tokens || 0);
+    // an empty or blank answer is a failure: never shown as an answer and never cached for the next person (Codex audit 12 Dec)
+    if (typeof text !== 'string' || !text.trim()) {
+      addUsage('errors'); log(`ai empty answer page=${page} role=${role}`);
+      return send(res, 200, { answer: fallback, source: 'empty' });
+    }
     if (cache.size > 300) cache.delete(cache.keys().next().value);
     if (!history.length) cache.set(ck, text);
     log(`ai page=${page} role=${role} in=${u.prompt_tokens} out=${u.completion_tokens} ms=${Date.now() - t0}`);
@@ -348,9 +353,10 @@ function gateVerify(req, res) {
 // ---------- shared demo: visitors may reset it (scripts/demo-wipe.sh does the work on the host) ----------
 // This service only drops a request file into its inbox; a systemd path unit on the host sees it and runs the reset
 // (the web-facing container gets no way to run commands). The host publishes status.json in a separate, root-owned
-// directory that is mounted read-only here: {state: idle|running|failed, lastReset, nightly, starts}.
+// directory that is mounted read-only here: {state: idle|running|failed, lastReset, starts}. Nothing resets on a schedule
+// (owner decision 11 Dec 2026): visitors' entries stay until someone presses Reset demo.
 // Visitors choose where to start from among the restore points the host has ("starts"): "history" (the demo hospital
-// with months of fictional activity, also restored every night) or "empty" (a few example patients, no history).
+// with months of fictional activity) or "empty" (a few example patients, no history).
 // Off unless DEMO_RESET_ENABLED=true, and never on a hospital's own server.
 const DEMO_RESET = env('DEMO_RESET_ENABLED', 'false') === 'true';
 const REQ_DIR = env('DEMO_REQUEST_DIR', '/requests');          // inbox (writable)
@@ -364,7 +370,7 @@ function resetState() {
   const queued = fs.existsSync(path.join(REQ_DIR, 'reset'));
   return {
     enabled: resetAllowed(), state: queued ? 'queued' : (st.state === 'running' || st.state === 'failed' ? st.state : 'idle'),
-    lastReset: st.lastReset || null, nightly: st.nightly || '03:00',
+    lastReset: st.lastReset || null,
     starts: Array.isArray(st.starts) && st.starts.length ? st.starts.filter(x => x === 'history' || x === 'empty') : ['history'],
     waitMinutes: Math.max(0, Math.ceil((last + RESET_COOLDOWN_MIN * 60e3 - Date.now()) / 60e3)),
   };
@@ -395,7 +401,7 @@ async function demoReset(req, res) {
 // ---------- Biostatistics data ----------
 // The OpenMRS session cookie is scoped to /openmrs, so the edge routes /openmrs/vipers-stats/* here: the browser sends it.
 // Every request asks OpenMRS (no cached decision): a removed privilege or an ended session takes effect at once (Codex
-// review 2026-12-11). The page fetches the figures once on opening and then every 10 minutes, so this costs nothing.
+// review 2026-12-11). The open page asks every 20 seconds (live); an unchanged file answers 304 (ETag), so each check costs one session lookup.
 async function openmrsUser(req) {
   const jar = String(req.headers.cookie || '').split(/;\s*/).filter(c => /^JSESSIONID=[\w.-]+$/.test(c));
   if (!jar.length) return null;

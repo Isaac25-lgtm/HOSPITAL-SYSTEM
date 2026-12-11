@@ -66,6 +66,13 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     const img = await page.context().newPage();
     await img.setContent('<div style="font:20px Arial;padding:30px;width:560px;border:2px solid #0f766e"><b>DEMO REFERRAL LETTER</b><br><br>Fictional document for the VIPERS HOSPITAL demonstration.<br>No real patient information.</div>');
     await img.locator('div').screenshot({ path: '/t/out/demo-referral.png' }); await img.close();
+    // the documents already attached, so the check below finds exactly the new one (Codex hospital review 2026-12-11:
+    // an older document must not satisfy it)
+    // Bahmni 2.0 stores an upload as a FHIR DocumentReference whose content points at the file under /document_images/
+    const docList = () => page.evaluate(p => fetch(`/openmrs/ws/fhir2/R4/DocumentReference?patient=${p}&_count=100`,
+      { headers: { Accept: 'application/fhir+json' } }).then(r => r.json()).then(j => (j.entry || []).map(e => e.resource)).catch(() => []), P);
+    const docPaths = list => list.flatMap(d => (d.content || []).map(c => c.attachment && c.attachment.url)).filter(v => typeof v === 'string' && v);
+    const before = new Set(docPaths(await docList()));
     await page.goto(`${BASE}/bahmni-v2/patient-documents/${P}?encounterType=Patient%20Document&topLevelConcept=Patient%20Document&defaultOption=Patient%20file`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('button:has-text("Upload")', { timeout: 30000 });
     await page.click('button:has-text("Upload")');
@@ -79,8 +86,34 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     await save.click();
     await page.waitForTimeout(4000);
     await shot(page, 'wf-doc-up-3');
-    const docs = await page.evaluate(p => fetch(`/openmrs/ws/rest/v1/encounter?patient=${p}&encounterType=Patient%20Document&v=custom:(uuid,obs:(display))`, { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => j.results.map(e => e.obs.map(o => o.display).join(';'))), P);
-    ok('Upload patient document (fictional referral letter)', docs.length > 0, JSON.stringify(docs).slice(0, 140));
+    const added = docPaths(await docList()).filter(v => !before.has(v));
+    ok('Upload patient document (fictional referral letter): exactly one new document on the record', added.length === 1, JSON.stringify(added).slice(0, 160));
+    if (added.length === 1) {
+      // fetch the stored file back and compare its picture with the one uploaded.
+      // Bahmni re-encodes the PNG on save (smaller file, same image), so the bytes
+      // differ by design: decode both and compare size and every pixel instead.
+      const upB64 = require('fs').readFileSync('/t/out/demo-referral.png').toString('base64');
+      const got = await page.evaluate(async ([u, b64]) => {
+        const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) return { status: r.status };
+        const stored = await r.blob();
+        const upBytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+        const pix = async blob => {
+          const bm = await createImageBitmap(blob); const c = document.createElement('canvas');
+          c.width = bm.width; c.height = bm.height; const x = c.getContext('2d'); x.drawImage(bm, 0, 0);
+          return { w: bm.width, h: bm.height, d: x.getImageData(0, 0, bm.width, bm.height).data };
+        };
+        let a, b;
+        try { a = await pix(stored); } catch (e) { return { status: r.status, size: stored.size, err: 'stored file is not an image' }; }
+        b = await pix(new Blob([upBytes], { type: 'image/png' }));
+        let diff = 0;
+        if (a.w === b.w && a.h === b.h) for (let i = 0; i < a.d.length; i += 4) {
+          if (Math.abs(a.d[i] - b.d[i]) > 2 || Math.abs(a.d[i + 1] - b.d[i + 1]) > 2 || Math.abs(a.d[i + 2] - b.d[i + 2]) > 2) diff++;
+        }
+        return { status: r.status, size: stored.size, dims: `${a.w}x${a.h} vs ${b.w}x${b.h}`, same: a.w === b.w && a.h === b.h && diff === 0, diff };
+      }, [/^(\/|https?:)/.test(added[0]) ? added[0] : '/document_images/' + added[0], upB64]);
+      ok('Stored document opens and shows the same picture that was uploaded', got.same === true,
+        `${added[0]}: HTTP ${got.status}, ${got.size} bytes, ${got.err || got.dims + ', ' + got.diff + ' pixel(s) differ'}`);
+    }
   } catch (e) {
     ok('Unexpected error', false, e.message.split('\n')[0]);
     await shot(page, 'wf-appt-fail');

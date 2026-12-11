@@ -9,3 +9,5 @@ evidence/explore/
 *.sql.gz
 *.tgz
 .audit-tmp/
+__pycache__/
+*.pyc

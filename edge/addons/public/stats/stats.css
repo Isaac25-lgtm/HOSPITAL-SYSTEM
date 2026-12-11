@@ -53,6 +53,24 @@ html.vp-dark .bs-pill.bs-demo { color: #f5c97a; background: rgba(245,201,122,.12
 .bs-seg button:hover:not([aria-checked="true"]) { color: var(--bs-ink); }
 .bs-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .bs-controls .bs-note { font-size: 12px; color: var(--bs-muted); text-align: right; max-width: 360px; }
+/* live: a small pulsing dot before "Live - updated ..." */
+.bs-pill.bs-live { color: #0b6b61; background: #e3f5f2; border-color: #b9e4dd; }
+.bs-pill.bs-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #0f8a7d; animation: bs-pulse 2s ease-in-out infinite; }
+html.vp-dark .bs-pill.bs-live { color: #7fd8cc; background: rgba(92,200,187,.12); border-color: rgba(92,200,187,.3); }
+@keyframes bs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .bs-pill.bs-live::before { animation: none; } }
+/* a failed check: the figures stay, the label says they are not current (amber, no pulse) */
+.bs-pill.bs-live.bs-stale { color: #92400e; background: #fff4e0; border-color: #f5c98b; }
+.bs-pill.bs-live.bs-stale::before { background: #d97706; animation: none; }
+html.vp-dark .bs-pill.bs-live.bs-stale { color: #fbbf6a; background: rgba(217,119,6,.14); border-color: rgba(217,119,6,.4); }
+/* Custom period: From / To calendars under the period buttons */
+.bs-range { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 8px 10px; }
+.bs-date { display: inline-flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--bs-ink2); }
+.bs-date input { font: 500 13.5px/1 var(--pm-font); color: var(--bs-ink); background: var(--bs-card); border: 1px solid var(--bs-axis);
+  border-radius: 9px; padding: 8px 10px; min-width: 150px; color-scheme: light; }
+html.vp-dark .bs-date input { color-scheme: dark; }
+.bs-range .bs-note { flex-basis: 100%; text-align: right; }
+@media (max-width: 700px) { .bs-range { justify-content: flex-start; } .bs-range .bs-note { text-align: left; } .bs-date input { min-width: 0; width: 100%; } .bs-date { flex: 1 1 140px; } }
 
 /* section index: stays under the header while scrolling */
 .bs-index { position: sticky; top: 48px; z-index: 50; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 10px 2px; margin: 0 -2px 6px;

@@ -41,6 +41,21 @@ const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); 
   } catch (e) { ok('Billing: flow', false, e.message.split('\n')[0]); }
   await b.close();
 
+  // last card: Biostatistics signs in as the administrator and opens the Biostatistics page
+  const s2 = await browser();
+  try {
+    await s2.page.goto(BASE + '/bahmni/home/', { waitUntil: 'domcontentloaded' });
+    await s2.page.waitForSelector('#vp-cards .vp-card', { timeout: 60000 });
+    const last = await s2.page.locator('#vp-cards .vp-card .vp-card-title').last().innerText();
+    ok('Biostatistics is the last card', last.trim() === 'Biostatistics', last);
+    await s2.page.click('#vp-cards .vp-card:has(.vp-card-title:text-is("Biostatistics"))');
+    await s2.page.waitForURL(/\/vipers-stats\//, { timeout: 90000 }).catch(() => {});
+    const u = await s2.page.evaluate(() => fetch('/openmrs/ws/rest/v1/session?v=custom:(user:(username))', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => j.user && j.user.username).catch(() => null));
+    ok('Biostatistics card: one click opens Biostatistics, signed in as demo.admin', /\/vipers-stats\//.test(s2.page.url()) && u === 'demo.admin', `${s2.page.url()}; user=${u}`);
+    await shot(s2.page, 'cards-biostatistics');
+  } catch (e) { ok('Biostatistics card: flow', false, e.message.split('\n')[0]); }
+  await s2.b.close();
+
   const m = await browser({ width: 390, height: 844 });
   try {
     await m.page.goto(BASE + '/bahmni/home/', { waitUntil: 'domcontentloaded' });

@@ -168,10 +168,13 @@ async function invoice(last, items, pay) {
     for (let i = 0; i < items.length; i++) {
       if (i > 0) { await page.locator('text=/Add New Item/i').first().click(); await page.waitForTimeout(700); }
       const desc = page.locator('[placeholder*="Item Description" i]').last();
+      // on a phone the new row can be below the screen; centre it so the item box above it is clickable
+      await desc.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(300);
       const box = await desc.boundingBox();
       await page.mouse.click(box.x + 150, box.y - 32); await page.waitForTimeout(300);
       await page.keyboard.type(items[i].split(' ')[0], { delay: 25 }); await page.waitForTimeout(1500);
-      await page.locator(`li:has-text("${items[i]}"), span:has-text("${items[i]}")`).first().click(); await page.waitForTimeout(700);
+      // the visible option: Crater also keeps hidden copies of the list, and the first match can be one of them
+      await page.locator(`li:has-text("${items[i]}"):visible, span:has-text("${items[i]}"):visible`).first().click(); await page.waitForTimeout(700);
     }
     await page.locator('button:has-text("Save Invoice"):visible').first().click();
     await page.waitForURL(/invoices\/\d+\/view/, { timeout: 30000 });

@@ -54,5 +54,23 @@ tr = S.trend([3, 1, 4, 1, 5, 9, 2, 6]); ok('noisy series: slope 0.536, p = 0.231
 ok('trend needs three points', S.trend([1, 2]) === null && S.trend([1, null, 2]) === null);
 ok('words', S.sig(0.0004) === 'p < 0.001' && S.sig(0.034) === 'p = 0.03' && S.sig(0.0042) === 'p = 0.004' && S.verdict(0.2) === 'within normal variation');
 
+// custom period picked on the calendar (data: 10 Jun - 11 Dec 2026, today = 11 Dec)
+{
+  const rb = S.rangeBuckets(data, '2026-11-03', '2026-11-20', 'week');
+  ok('custom range by week: clipped first and last weeks, whole weeks between', rb.length === 3 && rb[0].start === '2026-11-03' && rb[0].days === 6 && !rb[0].complete
+    && rb[1].start === '2026-11-09' && rb[1].days === 7 && rb[1].complete && rb[2].end === '2026-11-20' && rb[2].days === 5 && !rb[2].complete, JSON.stringify(rb.map(b => [b.start, b.end, b.days, b.complete])));
+  const days = S.rangeBuckets(data, '2026-12-01', '2026-12-11', 'day');
+  ok('custom range by day: 11 days, today in progress, the rest complete', days.length === 11 && days[10].current && !days[10].complete && days.slice(0, 10).every(b => b.complete));
+  ok('custom range sums cover exactly the chosen days', S.sum(Array(data.days).fill(1), { from: rb[0].from, to: rb[2].to }) === 18);
+  const pr = S.rangePair(data, '2026-11-03', '2026-11-20');
+  ok('compared with the same number of days just before', pr.cur.days === 18 && pr.prev.start === '2026-10-16' && pr.prev.end === '2026-11-02' && pr.prev.days === 18 && pr.prev.complete, JSON.stringify(pr.prev));
+  const edge = S.rangePair(data, '2026-06-15', '2026-06-30');
+  ok('comparison period cut by the data start is marked partial', edge.prev.start === '2026-06-10' && edge.prev.days === 5 && !edge.prev.complete);
+  ok('no comparison before the first day of data', S.rangePair(data, '2026-06-10', '2026-06-20').prev === null);
+  ok('a range reaching today is "in progress"', S.rangePair(data, '2026-12-01', '2026-12-11').cur.current === true);
+  ok('breakdown follows the length', S.rangeUnit('2026-11-01', '2026-11-30') === 'day' && S.rangeUnit('2026-06-10', '2026-12-11') === 'week' && S.rangeUnit('2025-01-01', '2026-06-30') === 'month');
+  ok('range labels', S.rangeLabel('2026-11-03', '2026-11-20') === '3 Nov - 20 Nov 2026' && S.rangeLabel('2025-12-30', '2026-01-02') === '30 Dec 2025 - 2 Jan 2026' && S.rangeLabel('2026-11-03', '2026-11-03') === '3 Nov 2026');
+}
+
 console.log(`unit-stats: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -5,7 +5,16 @@ source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 set +e
 OUT=/opt/vipers/tests/out/results; mkdir -p $OUT; rm -f $OUT/*.json
 RT="bash $(dirname "$0")/run-test.sh"; [ -f "$(dirname "$0")/run-test.sh" ] || RT="bash /tmp/run-test.sh"
-save() { grep '^RESULTS ' | tail -1 | sed 's/^RESULTS //' > "$OUT/$1.json"; }
+# Keep a suite's results. Suites without a RESULTS line are read from their PASS/FAIL lines. A suite that never reached
+# its end ("RESULTS", "ALL PASSED", "RESULT:", "END") gets a failed entry, so a crash can never look like a pass.
+save() {
+  local t; t=$(cat)
+  if echo "$t" | grep -q '^RESULTS '; then echo "$t" | grep '^RESULTS ' | tail -1 | sed 's/^RESULTS //' > "$OUT/$1.json"
+  else
+    { echo "$t" | grep -E '^(PASS|FAIL) \|'; echo "$t" | grep -qE '^(ALL PASSED|RESULT:|END )' || echo 'FAIL | the suite did not reach its end'; } \
+      | jq -R 'split(" | ") | { step: .[1], pass: (.[0] == "PASS"), note: (.[2:] | join(" | ")) }' | jq -s . > "$OUT/$1.json"
+  fi
+}
 log() { tee -a $OUT/run.log; }
 : > $OUT/run.log
 
@@ -18,6 +27,10 @@ echo "### doctor" | log;     $RT wf-doctor.js PATIENT=$P 2>&1 | log | save docto
 echo "### lab" | log;        $RT wf-lab.js PATIENT=$P 2>&1 | log | save lab
 echo "### appt+docs" | log;  $RT wf-appt-docs.js PATIENT=$P LAST=$LAST 2>&1 | log | save appointments-documents
 echo "### billing" | log;    $RT wf-billing.js LAST=$LAST 2>&1 | log | save billing
+echo "### appointment times" | log; $RT wf-appt-time.js PATIENT=$P LAST=$LAST 2>&1 | log | save appointment-times
+echo "### printed papers" | log; $RT wf-prints.js PATIENT=$P EMPTY=${EMPTY_PATIENT:-none} 2>&1 | log | save printed-papers
+echo "### reports" | log;    $RT wf-reports.js 2>&1 | log | save reports
+echo "### roles" | log;      $RT wf-role-navigation.js 2>&1 | log | save role-navigation
 echo "### admin" | log;      $RT wf-admin.js 2>&1 | log | save admin
 echo "### tour" | log;       $RT wf-tour.js 2>&1 | log | save walkthrough-session
 echo "### ai" | log;         $RT wf-ai.js 2>&1 | log | save help-ai

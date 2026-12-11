@@ -1,7 +1,7 @@
 #!/bin/bash
 # Biostatistics: install the job that turns the clinical and billing databases into daily totals for the
 # Biostatistics page (scripts/stats-build.py -> /opt/vipers/edge/stats/stats.json, read-only in the add-on),
-# run it every 10 minutes, and build the first file now. Idempotent; for every server type (demo, trial, hospital).
+# check every 20 seconds and rebuild when the records changed (live), and build the first file now. Idempotent; for every server type (demo, trial, hospital).
 # The page itself is part of the add-on (edge/addons/public/stats); who may open it is the role privilege
 # app:vipers-biostatistics (05-demo-accounts.sh gives it to the Doctor and Demo Admin roles).
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
@@ -19,14 +19,17 @@ After=docker.service
 [Service]
 Type=oneshot
 Nice=10
-ExecStart=/usr/bin/python3 /opt/vipers/scripts/stats-build.py
+ExecStart=/usr/bin/python3 /opt/vipers/scripts/stats-build.py --if-changed
+# (every 20 s: logs only when it rebuilds, not each check)
+LogLevelMax=notice
 EOF
 cat > /etc/systemd/system/vipers-stats.timer <<'EOF'
 [Unit]
-Description=Recalculate VIPERS Biostatistics every 10 minutes
+Description=Keep VIPERS Biostatistics live: check every 20 seconds, rebuild when the records changed
 [Timer]
-OnBootSec=5min
-OnUnitActiveSec=10min
+OnBootSec=1min
+OnUnitActiveSec=20s
+AccuracySec=1s
 [Install]
 WantedBy=timers.target
 EOF
@@ -44,5 +47,4 @@ if [ -n "$C" ] && ! docker exec "$C" test -r /stats/stats.json; then
   sleep 3
   docker exec "$(docker ps --format '{{.Names}}' | grep -m1 'vipers-addons')" test -r /stats/stats.json || { echo "ABORT: the add-on cannot read /stats/stats.json"; exit 1; }
 fi
-echo "Biostatistics: $(journalctl -u vipers-stats.service -n 20 --no-pager -o cat | grep '^stats:' | tail -1)"
-echo "Biostatistics ready: refreshed every 10 minutes (vipers-stats.timer)"
+echo "Biostatistics ready: live, checked every 20 seconds (vipers-stats.timer); $(python3 -c "import json; d=json.load(open('$F')); print(d['days'], 'days,', sum(d['d']['visits']), 'outpatient visits')")"

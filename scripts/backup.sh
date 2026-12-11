@@ -51,10 +51,27 @@ resume() {
 }
 trap 'resume || exit 1' EXIT
 trap 'resume; echo "backup incomplete: $W" >&2' ERR
+# Before capture, every writer's state must be KNOWN: running (pause it), or confirmed not running (exited, created,
+# dead, or absent from Docker's own list). A state Docker cannot report, or one that can start writing on its own
+# (restarting, already paused by someone else), aborts before anything is dumped: the writers paused so far are resumed
+# and the previous backup stays current (Codex hospital review 2026-12-11).
+state_of() {
+  local st names
+  st=$(docker inspect -f '{{.State.Status}}' "$1" 2>/dev/null) && { echo "$st"; return 0; }
+  names=$(docker ps -a --format '{{.Names}}' 2>/dev/null) || return 1   # Docker itself did not answer: unknown
+  grep -qx -- "$1" <<<"$names" && return 1                                # listed but not inspectable: unknown
+  echo absent
+}
 for s in $WRITERS; do
-  c=bahmni-lite-$s-1
-  [ "$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)" = running ] || continue
-  docker pause "$c" >/dev/null; PAUSED="$PAUSED $c"
+  c=bahmni-lite-$s-1; st=""
+  for try in 1 2 3; do st=$(state_of "$c") && break; st=""; sleep 2; done
+  case "$st" in
+    running)
+      PAUSED="$PAUSED $c"; docker pause "$c" >/dev/null
+      [ "$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)" = paused ] || { echo "BACKUP ABORTED: $c did not pause - nothing captured" >&2; exit 1; } ;;
+    exited|created|dead|absent) echo "note: $c is $st (not writing) - not paused" ;;
+    *) echo "BACKUP ABORTED: state of $c is ${st:-unknown} - nothing captured, previous backup kept" >&2; exit 1 ;;
+  esac
 done
 dump() { docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$1" mysqldump -uroot --single-transaction --routines --triggers "$2" | gzip > "$W/$2.sql.gz"; }
 dump bahmni-lite-openmrsdb-1 openmrs

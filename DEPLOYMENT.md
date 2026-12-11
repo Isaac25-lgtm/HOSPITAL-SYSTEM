@@ -39,7 +39,7 @@ Internal only: openmrsdb (MySQL 8), reportsdb, craterdb, crater-atomfeed(-db), t
 | `scripts/backup.sh`, `reset-demo.sh` | backup / restore databases and documents |
 | `scripts/demo-history.py` | Public demo only: generates six months of fictional history through the screens' server interfaces, then back-dates it; `roll-forward` (run by every restore) keeps it ending yesterday. Refuses unless the profile is `public-demo`; holds the maintenance lock |
 | `scripts/stats-check.py` | Acceptance: recounts the Biostatistics figures with independent SQL and compares (also run at the end of `journey-multi.sh`) |
-| `scripts/14-biostatistics.sh` (+ `stats-build.py`) | Biostatistics: daily totals from the clinical and billing databases every 10 minutes (`vipers-stats.timer` → `/opt/vipers/edge/stats/stats.json`, read-only in the add-on). Page: `/vipers-stats/` (Home tile for roles with the privilege `app:vipers-biostatistics`: Doctor, Demo Admin) |
+| `scripts/14-biostatistics.sh` (+ `stats-build.py`) | Biostatistics: live daily totals from the clinical and billing databases: checked every 20 s, rebuilt when the records changed (`vipers-stats.timer` → `/opt/vipers/edge/stats/stats.json`, read-only in the add-on). Page: `/vipers-stats/` (Home tile for roles with the privilege `app:vipers-biostatistics`: Doctor, Demo Admin) |
 | `scripts/run-test.sh`, `run-all.sh`, `tests/*.js` | Playwright acceptance tests (run on the server) |
 | `edge/` | Caddyfile, Caddy build, vipers-addons service (gate, help, AI), brand assets, `help.json` |
 | `vm.ps1`, `vipers.ps1` | manage the cloud VM from Windows |
@@ -49,7 +49,7 @@ Internal only: openmrsdb (MySQL 8), reportsdb, craterdb, crater-atomfeed(-db), t
 | | |
 |---|---|
 | Project / VM | `vipers-hospital-demo2` / `vipers-hospital-vm`, africa-south1-a, e2-standard-4 (4 vCPU, 16 GB), Ubuntu 24.04, 80 GB balanced disk. Rebuilt 10 Dec 2026 (the first project, `vipers-hospital-demo`, was deleted in Nov 2026). Trial portal off (`TRIAL_PORTAL=false` in edge.env): `/` opens the demo sign-in |
-| Visitors' data | Erased every night at 03:00 EAT (`vipers-wipe.timer` → `demo-wipe.sh`): baseline restored (with its fictional history moved forward to end yesterday); container output logs, OpenMRS/Tomcat and proxy request logs emptied; MySQL binary logs restarted (max 1 day); journal 1 day; no backups except the restore points `baseline` and `baseline-empty` (nightly backup timer off). Visitors can also press **Reset demo**, choosing to start with the six-month history (default) or with an almost empty system (header / bottom badge; 30 min cool-down; the site is offline ~4-5 min). Log: `/var/log/vipers-wipe.log` |
+| Visitors' data | **Nothing is erased on a schedule** (the owner removed the nightly 03:00 wipe on 11 Dec 2026): visitors' entries stay until someone presses **Reset demo** (`vipers-wipe.path` → `demo-wipe.sh`), which restores the baseline (with its fictional history moved forward to end yesterday); container output logs, OpenMRS/Tomcat and proxy request logs emptied; MySQL binary logs restarted (max 1 day); journal 1 day; no backups except the restore points `baseline` and `baseline-empty` (nightly backup timer off). Reset demo lets the visitor choose to start with the six-month history (default) or with an almost empty system (header / bottom badge; 30 min cool-down; the site is offline ~4-5 min). Log: `/var/log/vipers-wipe.log` |
 | Public IP | 34.35.35.53 (static, `vipers-hospital-ip`) |
 | URLs | https://demo.34-35-35-53.sslip.io and https://billing.34-35-35-53.sslip.io → automatically also **demo./billing.motionimprints.tech** once A records point to 34.35.35.53 |
 | Access | SSH only through Google IAP; ports 80/443 public; databases not exposed |
@@ -85,21 +85,24 @@ bash 04-harden.sh && bash 05-demo-accounts.sh
 bash 13-media.sh                                                             # background clips + fonts (needs internet once)
 tar -czf /tmp/edge.tgz -C ../edge . && DOMAIN=example.org bash 03-edge.sh   # installs edge + brand assets
 bash 07-branding.sh                                                          # needs the assets from 03
+bash 11-inpatient.sh                                                         # In-Patient: IPD visit type, wards, beds, ADT tile (after 07)
+#   edit the ward list in 11-inpatient.sh ("ward" lines) to the hospital's real wards and beds before running it
 cp crater-demo-user.php /tmp/ && bash 06-crater.sh                           # uploads the logo from 03
+bash 10-qa-fixes.sh                                                          # payment modes (Mobile Money, Cheque), one malaria-test name
 echo 'AI_API_KEY=<key>' >> /opt/vipers/secrets/addons.env && DOMAIN=example.org bash 03-edge.sh   # optional AI
 tar -czf /tmp/scripts.tgz -C . . && bash 08-install-ops.sh
-bash 14-biostatistics.sh                                                     # Biostatistics totals, every 10 minutes
+bash 14-biostatistics.sh                                                     # Biostatistics, live (checked every 20 s)
 echo TRIAL_PORTAL=false >> /opt/vipers/edge/edge.env && vipers dc up -d --force-recreate vipers-addons   # unless you run the trial portal
 # optional demo data (tests unpacked from /tmp/tests.tgz with UNPACK_TESTS=1): run the admin suite FIRST - it creates the
 # "Antenatal Care" appointment service the seed books - then the seed, then the baseline backup:
 #   bash run-test.sh wf-admin.js && bash run-test.sh seed.js && bash backup.sh baseline
-# shared PUBLIC demo only (needs the baseline): visitors' data is erased every night at 03:00 EAT (restore baseline, empty
-# container logs, 1 day of journal, no other backups), visitors get a "Reset demo" button (30 min cool-down) and a notice
-# on the sign-in cards. Not for a hospital's real server.
+# shared PUBLIC demo only (needs the baseline): visitors get a "Reset demo" button (30 min cool-down) that restores the
+# baseline (empty container logs, 1 day of journal, no other backups) and a notice on the sign-in cards. Nothing is erased
+# on a schedule. Not for a hospital's real server.
 bash 12-daily-wipe.sh
 # shared PUBLIC demo only, optional: six months of fictional history (about 1,200 patients and 1,800 visits entered through
 # the same server interfaces as the screens, ~70 min), so Biostatistics and the reports have trends to show. Keep the
-# seeded state as the "empty" start first; the history becomes the nightly baseline, and every restore moves its dates
+# seeded state as the "empty" start first; the history becomes the baseline, and every restore (Reset demo) moves its dates
 # forward so it always ends yesterday (demo-history.py roll-forward, called by reset-demo.sh):
 #   bash backup.sh baseline-empty && python3 demo-history.py generate && python3 stats-check.py && bash backup.sh baseline
 ```

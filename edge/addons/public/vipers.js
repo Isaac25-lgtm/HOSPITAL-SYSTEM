@@ -22,10 +22,25 @@
   var BILLING = /^billing\./.test(location.hostname);
   // billing.X always pairs with demo.X (03-edge.sh): the way back from Billing to the hospital system
   var HOSPITAL_HOME = location.protocol + '//' + location.host.replace(/^billing\./, 'demo.') + '/bahmni-v2/home/';
-  // Billing sign-ins live in Crater's database: the nightly demo reset (and 24 minutes without use) ends them, and
+  // Billing sign-ins live in Crater's database: a demo reset (and 24 minutes without use) ends them, and
   // Crater then only shows "Unauthenticated" on every screen. Send the person to the Billing sign-in instead.
   var signingOut = false;   // a deliberate Sign out: its own 401 is not an "ended session"
   var billingBusy = 0;      // the Billing app's requests still running
+  // the app's requests held back during a sign-out. If the sign-out is not confirmed they end as failed (the app sees a
+  // network error and the person can retry): never re-sent automatically, because a held save could be applied twice.
+  var heldXhr = [], heldFetch = [];
+  function releaseHeld() {
+    var xs = heldXhr.splice(0), fs = heldFetch.splice(0);
+    xs.forEach(function (x) {
+      ['error', 'loadend'].forEach(function (t) {
+        try {
+          if (typeof x.dispatchEvent === 'function' && typeof ProgressEvent === 'function') x.dispatchEvent(new ProgressEvent(t));
+          else if (typeof x['on' + t] === 'function') x['on' + t]();
+        } catch (e) {}
+      });
+    });
+    fs.forEach(function (rej) { try { rej(new TypeError('Billing request stopped: sign-out was not confirmed')); } catch (e) {} });
+  }
   if (BILLING) billingSessionWatch();
   function billingInside() { return /^\/admin(\/|$)/.test(location.pathname); }
   function billingSessionWatch() {
@@ -45,7 +60,7 @@
     XMLHttpRequest.prototype.send = function () {
       // while signing out, the app's own requests are held back: one still running when the sign-out lands would
       // write the signed-in session back (Crater keeps sessions in its database)
-      if (this.vpApi && signingOut && !this.vpOwn) return;
+      if (this.vpApi && signingOut && !this.vpOwn) { heldXhr.push(this); return; }
       if (this.vpApi) {
         billingBusy++;
         this.addEventListener('loadend', function () { billingBusy--; });
@@ -58,7 +73,7 @@
       window.fetch = function (input) {
         var u = typeof input === 'string' ? input : input && input.url;
         if (!api(u)) return f.apply(this, arguments);
-        if (signingOut) return new Promise(function () {});
+        if (signingOut) return new Promise(function (res, rej) { heldFetch.push(rej); });
         billingBusy++;
         var p = f.apply(this, arguments);
         p.then(function (r) { billingBusy--; if (r.status === 401) ended(); }, function () { billingBusy--; });
@@ -96,6 +111,7 @@
       x.setRequestHeader('Accept', 'application/json');
       x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
       if (m) x.setRequestHeader('X-XSRF-TOKEN', decodeURIComponent(m[1]));
+      x.timeout = 8000;   // a stalled request must not hold the page (status 0 = not confirmed)
       x.onloadend = function () { done(x.status); };
       x.send();
     }
@@ -104,8 +120,13 @@
     function attempt(n) {
       req('POST', '/auth/logout', function () {
         req('GET', '/api/v1/auth/check', function (st) {
-          if (st === 200 && n < 4) return setTimeout(function () { attempt(n + 1); }, 500);
-          location.replace('/login');
+          if (st === 401) return location.replace('/login');   // the server confirms: nobody is signed in
+          if (n < 4) return setTimeout(function () { attempt(n + 1); }, 700);
+          // not confirmed (still signed in, or no answer): never show the sign-in page over a live session
+          signingOut = false;
+          releaseHeld();
+          if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); }
+          signOutFailed();
         });
       });
     }
@@ -115,6 +136,232 @@
       if (billingBusy > 0 && waited < 6000) { waited += 100; return setTimeout(settle, 100); }
       attempt(1);
     })();
+  }
+  // Appointments: never store a time other than the one on the form. Codex (12 Dec 2026) saw 2:30 PM entered and 2:30 AM
+  // stored when PM was chosen while the time box still had focus. Before a save (or its conflict check) leaves the
+  // browser, its start and end are compared with the date, times and AM/PM shown; if they differ the save is stopped
+  // and the receptionist is told exactly what differs. Nothing is changed silently.
+  function apptFormTimes() {
+    var d = document.querySelector('input[id="Appointment Date"]'), t = document.querySelectorAll('input#time-selector'),
+      p = document.querySelectorAll('select[id^="time-picker-select"]');
+    var dm = d && /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d.value || '');
+    if (!dm || !t.length || !p.length) return null;
+    var bad = null;
+    function at(i) {
+      var raw = t[i] ? (t[i].value || '').trim() : '';
+      var m = /^(\d{1,2}):(\d{2})$/.exec(raw), ap = p[i] && p[i].value;
+      if (!m || !/^(AM|PM)$/.test(ap) || +m[1] < 1 || +m[1] > 12 || +m[2] > 59) {
+        if (raw && !bad) bad = (i ? 'the end time' : 'the start time') + ' on the form ("' + raw + '") is not a valid time';
+        return null;
+      }
+      return new Date(+dm[3], +dm[1] - 1, +dm[2], (+m[1] % 12) + (ap === 'PM' ? 12 : 0), +m[2]).getTime();
+    }
+    var r = { start: at(0), end: t.length > 1 ? at(1) : null };
+    r.bad = bad;
+    return r;
+  }
+  function apptWhen(ms) {
+    return new Date(ms).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+  }
+  function apptMismatch(body) {
+    var j; try { j = JSON.parse(body); } catch (e) { return null; }
+    if (!j || !j.startDateTime) return null;
+    var f = apptFormTimes(); if (!f) return null;                          // not the appointment form: leave it alone
+    if (f.bad) return f.bad + ' (the request says ' + apptWhen(Date.parse(j.startDateTime)) + ')';
+    if (f.start === null) return null;
+    var s = Date.parse(j.startDateTime), e = j.endDateTime ? Date.parse(j.endDateTime) : null;
+    if (Math.abs(s - f.start) > 60000) return 'start ' + apptWhen(s) + ', but the form shows ' + apptWhen(f.start);
+    if (e !== null && f.end !== null && Math.abs(e - f.end) > 60000) return 'end ' + apptWhen(e) + ', but the form shows ' + apptWhen(f.end);
+    return null;
+  }
+  function apptWarn(what) {
+    var old = document.getElementById('vp-appt-fail'); if (old) old.parentNode.removeChild(old);
+    var m = el('div', { id: 'vp-appt-fail', class: 'vp-out-fail vp-appt-fail', role: 'alert',
+      text: 'Appointment NOT saved: it would have been stored with ' + what + '. Check the date, the times and AM/PM, then press Check and Save again.' });
+    m.addEventListener('click', function () { if (m.parentNode) m.parentNode.removeChild(m); });
+    (root || document.body).appendChild(m);
+    setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 20000);
+  }
+  if (!BILLING && /^\/appointments(\/|$)/.test(location.pathname)) (function () {
+    // The form re-commits the OLD AM/PM when a time box loses focus, so a choice made while the box still has focus was
+    // undone a moment later. Commit the box first (its blur handler runs synchronously), then apply the choice once.
+    // Nothing is restored later: the form's own recalculation of the end time must stay in charge.
+    document.addEventListener('change', function (e) {
+      var sel = e.target, box = document.activeElement;
+      if (!sel || sel.tagName !== 'SELECT' || !/^time-picker-select/.test(sel.id || '') || sel.vpApplying) return;
+      if (!box || box.id !== 'time-selector') return;
+      var v = sel.value;
+      e.stopImmediatePropagation();
+      box.blur();
+      sel.vpApplying = true;
+      try {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, v);
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      } finally { sel.vpApplying = false; }
+      sel.focus();
+    }, true);
+    var aOpen = XMLHttpRequest.prototype.open, aSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      this.vpAppt = /^(POST|PUT)$/i.test(m) && /\/openmrs\/ws\/rest\/v1\/appointments?(\/|\?|$)/.test(String(u)) && !/status-change/.test(String(u));
+      return aOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function (body) {
+      if (this.vpAppt && typeof body === 'string' && body.indexOf('startDateTime') >= 0) {
+        var bad = apptMismatch(body);
+        if (bad) {
+          var x = this;
+          apptWarn(bad);
+          setTimeout(function () { ['error', 'loadend'].forEach(function (t) { try { x.dispatchEvent(new ProgressEvent(t)); } catch (e) {} }); }, 0);
+          return;
+        }
+      }
+      return aSend.apply(this, arguments);
+    };
+  })();
+  // Appointments, patient box: when the form repeats its input handler with unchanged text it paints "Loading..." over the
+  // answer and never searches again, so the list hangs although the server replied. If "Loading..." stays for 1.5 s with
+  // the same text and no search running, repeat the search (last letter off and on). At most twice per text.
+  if (!BILLING && /^\/appointments(\/|$)/.test(location.pathname)) (function () {
+    var searching = 0, seen = '', since = 0, tries = 0, sOpen = XMLHttpRequest.prototype.open, sSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { this.vpSearch = /\/search\/patient/.test(String(u)); return sOpen.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      if (this.vpSearch) { searching++; this.addEventListener('loadend', function () { searching--; }); }
+      return sSend.apply(this, arguments);
+    };
+    setInterval(function () {
+      var box = document.getElementById('PatientSearch'), opts = document.querySelectorAll('[role="option"]');
+      if (!box || document.activeElement !== box || box.value.length < 3 || opts.length !== 1 || !/^Loading/.test((opts[0].textContent || '').trim()) || searching) { since = 0; return; }
+      if (box.value !== seen) { seen = box.value; tries = 0; since = 0; }
+      if (!since) { since = Date.now(); return; }
+      if (Date.now() - since < 1500 || tries >= 2) return;
+      tries++; since = 0;
+      var set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set, full = box.value;
+      [full.slice(0, -1), full].forEach(function (v) { set.call(box, v); box.dispatchEvent(new Event('input', { bubbles: true })); });
+    }, 300);
+  })();
+  // Print latest medications on a visit with no prescription: the server says so plainly, but the app shows a generic
+  // server error. Show the real answer instead.
+  if (!BILLING && /^\/bahmni-v2\//.test(location.pathname)) (function () {
+    var pOpen = XMLHttpRequest.prototype.open, pSend = XMLHttpRequest.prototype.send;
+    function nothing() {
+      var old = document.getElementById('vp-print-none'); if (old) old.parentNode.removeChild(old);
+      var m = el('div', { id: 'vp-print-none', class: 'vp-out-fail vp-note-info', role: 'status',
+        text: 'Nothing to print: no medicines were prescribed in this visit.' });
+      m.addEventListener('click', function () { if (m.parentNode) m.parentNode.removeChild(m); });
+      (root || document.body).appendChild(m);
+      var t0 = Date.now(), hide = setInterval(function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.cds--toast-notification, .cds--inline-notification, .cds--actionable-notification'), function (n) {
+          if (/server encountered an error|no medications prescribed/i.test(n.textContent || '')) n.style.display = 'none';
+        });
+        if (Date.now() - t0 > 4000) clearInterval(hide);
+      }, 50);
+      setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 8000);
+    }
+    XMLHttpRequest.prototype.open = function (m, u) { this.vpPrint = /\/template\/api\/render/.test(String(u)); return pOpen.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      if (this.vpPrint) this.addEventListener('load', function () {
+        var t = ''; try { t = this.responseType && this.responseType !== 'text' ? JSON.stringify(this.response) : this.responseText; } catch (e) {}
+        if (this.status === 400 && /No medications prescribed/i.test(t || '')) nothing();
+      });
+      return pSend.apply(this, arguments);
+    };
+  })();
+  // In-Patient discharge (Codex audit 12 Dec 2026): Bahmni's discharge records the discharge and frees the bed but leaves
+  // the visit open, so discharged patients stayed "in clinic" and later work (documents, prints) landed on the old stay.
+  // After a confirmed discharge the nurse now chooses explicitly: close the visit now, or keep it open (e.g. the bill is
+  // not settled). Closing uses Bahmni's own end-visit call and is confirmed by reading the visit back from the server.
+  function dischargeDialog(visitUuid, who) {
+    if (!root || root.querySelector('.vp-discharge-dialog')) return;
+    var msg = el('p', { class: 'vp-del-msg', role: 'status' });
+    var ov = el('div', { class: 'vp-overlay vp-discharge-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Close the visit' });
+    var keep = el('button', { type: 'button', class: 'vp-link', text: 'Keep the visit open', onclick: function () { ov.remove(); } });
+    var go = el('button', { type: 'button', class: 'vp-del-go vp-close-visit', text: 'Close the visit now' });
+    go.addEventListener('click', function () {
+      go.setAttribute('disabled', ''); keep.setAttribute('disabled', ''); msg.textContent = 'Closing the visit' + ELLIPSIS;
+      var V = '/openmrs/ws/rest/v1/visit/' + encodeURIComponent(visitUuid) + '?v=custom:(uuid,stopDatetime)';
+      fetch('/openmrs/ws/rest/v1/bahmnicore/visit/endVisit?visitUuid=' + encodeURIComponent(visitUuid),
+        { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: '{}' })
+        .catch(function () {})
+        .then(function () { return fetch(V, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }); })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (v) {
+          if (v && v.stopDatetime) { msg.textContent = 'Visit closed.'; setTimeout(function () { ov.remove(); }, 1200); return; }
+          throw new Error('not closed');
+        })
+        .catch(function () {
+          msg.textContent = 'The visit could NOT be closed (the server did not confirm it). It is still open: try again, or close it from the patient\'s visit.';
+          go.removeAttribute('disabled'); keep.removeAttribute('disabled');
+        });
+    });
+    ov.appendChild(el('div', { class: 'vp-tour' }, [
+      el('h2', { text: 'Discharged. Close the visit too?' }),
+      el('p', { text: (who ? who + ' has' : 'The patient has') + ' been discharged and the bed is free. The hospital visit is still open.' }),
+      el('p', { text: 'Close it now if the patient has left and nothing more will be recorded for this stay. Keep it open only if something is still to be done (for example the bill is not settled); it must then be closed later.' }),
+      msg,
+      el('div', { class: 'vp-tour-actions' }, [keep, el('span', { class: 'vp-grow' }), go])
+    ]));
+    root.appendChild(ov);
+    go.focus();
+  }
+  if (!BILLING && /^\/bahmni\/adt(\/|$)/.test(location.pathname)) (function () {
+    var dOpen = XMLHttpRequest.prototype.open, dSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      this.vpDischarge = /^POST$/i.test(m) && /\/bahmnicore\/discharge(\?|$)/.test(String(u));
+      return dOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function (body) {
+      if (this.vpDischarge) {
+        var sent = null; try { sent = JSON.parse(body); } catch (e) {}
+        this.addEventListener('load', function () {
+          if (this.status < 200 || this.status >= 300) return;
+          var got = null; try { got = JSON.parse(this.responseText); } catch (e) {}
+          var visit = (got && got.visitUuid) || (sent && sent.visitUuid);
+          var nameEl = document.querySelector('.patient-name, [class*="patient-name"], .patient-info .name');
+          if (visit) setTimeout(function () { dischargeDialog(visit, nameEl ? (nameEl.textContent || '').trim().split('\n')[0].slice(0, 60) : ''); }, 300);
+        });
+      }
+      return dSend.apply(this, arguments);
+    };
+  })();
+  function signOutFailed() {
+    var m = el('div', { class: 'vp-out-fail', role: 'alert', text: 'Not signed out: the server did not confirm it. Check the connection and press Log out again.' });
+    (root || document.body).appendChild(m);
+    setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 9000);
+  }
+  function timedFetch(url, opt, ms) {
+    // one deadline for the whole exchange: the answer's headers AND its body. Past it the request is cancelled and
+    // the promise (or the json() read) fails, so a stalled server can never leave sign-out waiting.
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = null, settled = false;
+    if (ctl) opt.signal = ctl.signal;
+    var deadline = new Promise(function (res, rej) {
+      t = setTimeout(function () { if (ctl) try { ctl.abort(); } catch (e) {} rej(new Error('timed out')); }, ms);
+    });
+    deadline.catch(function () {});
+    function done(v) { if (!settled) { settled = true; clearTimeout(t); } return v; }
+    return Promise.race([fetch(url, opt), deadline]).then(function (r) {
+      return { ok: r.ok, status: r.status, json: function () {
+        return Promise.race([r.json(), deadline]).then(done, function (e) { done(); throw e; });
+      } };
+    }, function (e) { done(); throw e; });
+  }
+  // Sign out of OpenMRS, and open the sign-in page only once the server confirms nobody is signed in:
+  // on a shared ward computer a failed sign-out must not leave the previous user's session behind a sign-in page.
+  function openmrsSignOut(btn) {
+    if (btn) btn.disabled = true;
+    var S = '/openmrs/ws/rest/v1/session';
+    function attempt(n) {
+      timedFetch(S, { method: 'DELETE', credentials: 'same-origin' }, 8000).catch(function () {})
+        .then(function () { return timedFetch(S + '?v=custom:(authenticated)', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }, 8000); })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { return !!j && j.authenticated === false; }, function () { return false; })
+        .then(function (gone) {
+          if (gone) return location.replace('/bahmni/home/index.html#/login');
+          if (n < 3) return setTimeout(function () { attempt(n + 1); }, 700);
+          if (btn) btn.disabled = false;
+          signOutFailed();
+        });
+    }
+    attempt(1);
   }
   var BACK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>';
   var store = {
@@ -622,6 +869,7 @@
     var last = tiles[tiles.length - 1], t = last.cloneNode(true);
     t.id = 'vp-stats-tile'; t.href = '/vipers-stats/'; t.setAttribute('data-testid', 'vipers-biostatistics'); t.removeAttribute('target');
     var label = t.querySelector('[class*="AppTile_label"]'), icon = t.querySelector('[class*="AppTile_bottom"] > span');
+    var copied = t.querySelector('.vp-tile-brief'); if (copied) copied.parentNode.removeChild(copied);  // tileBriefs adds its own
     if (label) label.textContent = 'Biostatistics';
     if (icon) icon.innerHTML = pmIcon('stats', 30);
     t.setAttribute('aria-label', 'Biostatistics');
@@ -712,7 +960,7 @@
   }
   // sign-in role cards use the same family (card() wraps these paths in its own <svg>)
   var CARD_ICONS = { 'Reception': PM_ICONS.registration, 'Doctor': PM_ICONS.clinical, 'Ward Nurse': PM_ICONS.ward, 'Laboratory': PM_ICONS.lab,
-    'Cashier': PM_ICONS.cashier, 'Administrator': PM_ICONS.administrator, 'Billing': PM_ICONS.billing };
+    'Cashier': PM_ICONS.cashier, 'Administrator': PM_ICONS.administrator, 'Billing': PM_ICONS.billing, 'Biostatistics': PM_ICONS.stats };
   var CARD_ICON_DEFAULT = PM_ICONS.billing;
   // Home tiles (2.0): the tile's data-testid ends with the app id
   var TILE_ICONS = [[/registration/, 'registration'], [/clinical/, 'clinical'], [/reports/, 'reports'], [/implementer\.interface/, 'forms'], [/bahmni\.lab/, 'lab'],
@@ -720,6 +968,39 @@
   // older Admin / Reports dashboards: tiles are links with a font icon; pick by their text
   var OLD_TILE_ICONS = [[/patient|registration/i, 'registration'], [/order/i, 'orders'], [/form|concept|dictionary/i, 'forms'], [/report/i, 'reports'],
     [/audit|log/i, 'reports'], [/user|privilege|role/i, 'people'], [/location|ward|bed/i, 'ward'], [/lab|test/i, 'lab'], [/appointment|service/i, 'appointments']];
+  // Home tiles: one short line on what the section is for, ending with the next section in the patient's journey
+  // (Registration > Clinical > Lab Entry > In-Patient > Billing > Appointment Scheduling > Patient Documents > Reports).
+  // Reports, Admin, Form Builder and Biostatistics stand outside the journey, so they have no "Next".
+  var TILE_BRIEFS = [
+    [/registration/, 'Find or register the patient and start the visit.', 'Clinical'],
+    [/clinical/, 'The doctor records vitals, diagnosis, tests and medicines.', 'Lab Entry'],
+    [/bahmni\.lab/, 'Enter the results of the tests the doctor ordered.', 'In-Patient'],
+    [/adt/, 'If admitted: a ward bed, transfers and discharge.', 'Billing'],
+    [/billing/, 'Invoice the visit and record the payment.', 'Appointment Scheduling'],
+    [/appointment/, 'Book the patient\'s follow-up visit.', 'Patient Documents'],
+    [/document\.upload/, 'Attach scans, letters and reports to the record.', 'Reports'],
+    [/reports/, 'Registers and counts of the hospital\'s work.', ''],
+    [/implementer\.interface/, 'Design and print the clinical forms.', ''],
+    [/admin/, 'Audit log, order sets and data export.', ''],
+    [/vipers-biostatistics/, 'Trends and analysis across the whole hospital.', '']
+  ];
+  function tileBriefs() {
+    if (BILLING || lastPage !== 'home') return;
+    var tiles = document.querySelectorAll('a[class*="AppTile_tile"][data-testid]');
+    for (var i = 0; i < tiles.length; i++) {
+      var id = tiles[i].getAttribute('data-testid') || '', b = null;
+      for (var k = 0; k < TILE_BRIEFS.length; k++) if (TILE_BRIEFS[k][0].test(id)) { b = TILE_BRIEFS[k]; break; }
+      var have = tiles[i].querySelector('.vp-tile-brief');
+      if (!b) { if (have) have.parentNode.removeChild(have); continue; }
+      if (have && have.getAttribute('data-for') === id) continue;
+      if (have) have.parentNode.removeChild(have);
+      var p = document.createElement('p');
+      p.className = 'vp-tile-brief'; p.setAttribute('data-for', id);
+      p.appendChild(document.createTextNode(b[1]));
+      if (b[2]) { var n = document.createElement('span'); n.className = 'vp-tile-next'; n.textContent = 'Next \u2192 ' + b[2]; p.appendChild(n); }
+      tiles[i].appendChild(p);
+    }
+  }
   function upgradeIcons() {
     var tiles = document.querySelectorAll('a[class*="AppTile_tile"][data-testid]');
     for (var i = 0; i < tiles.length; i++) {
@@ -1115,12 +1396,12 @@
     var t0 = Date.now(), iv = setInterval(function () { if (ready() || Date.now() - t0 > 15000) { clearInterval(iv); idle(); } }, 250);
   }
 
-  // ---------------- shared demo: nightly wipe notice + "Reset demo" ----------------
+  // ---------------- shared demo: notice + "Reset demo" (no automatic erase: owner decision 11 Dec 2026) ----------------
   // Only when the server says the visitor reset is on (DEMO_RESET_ENABLED: the shared public demo, never a hospital's
   // or a production server): a notice above the sign-in cards and a "Reset demo" button next to the DEMO label.
   // The server only queues the request; the host restores the starting demo data (scripts/demo-wipe.sh).
-  var RESET = null;   // null until loaded; false when off; else {enabled, state, lastReset, nightly, waitMinutes}
-  var WIPE_NOTE = 'Everything entered here is erased every night at 3:00 am (East Africa Time). Use made-up names only.';
+  var RESET = null;   // null until loaded; false when off; else {enabled, state, lastReset, starts, waitMinutes}
+  var WIPE_NOTE = 'Shared demo: use made-up names only. "Reset demo" puts back the starting demo hospital and its history, and removes what was entered since.';
   function loadReset() {
     fetch('/vipers-gate/demo-reset', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
@@ -1128,7 +1409,7 @@
         RESET = j && j.enabled ? j : false;
         if (!RESET) return;
         var note = root && root.querySelector('.vp-badge-note'), badge = root && root.querySelector('.vp-badge');
-        if (note) note.textContent = 'Made-up names only. Erased nightly at 3:00 am';
+        if (note) note.textContent = 'Made-up names only. Reset any time';
         if (badge) badge.title = WIPE_NOTE;
       });
   }
@@ -1197,16 +1478,71 @@
     if (!b || b.hasAttribute('aria-expanded') || b.hasAttribute('aria-haspopup')) return;
     e.preventDefault(); e.stopPropagation();
     var r = b.getBoundingClientRect();
-    var out = el('button', { type: 'button', text: 'Log out', onclick: function () {
-      out.disabled = true;
-      fetch('/openmrs/ws/rest/v1/session', { method: 'DELETE', credentials: 'same-origin' }).catch(function () {})
-        .then(function () { location.href = '/bahmni/home/index.html#/login'; });
-    } });
+    var out = el('button', { type: 'button', text: 'Log out', onclick: function () { openmrsSignOut(out); } });
     var m = el('div', { class: 'vp-usermenu', role: 'menu' }, [el('a', { href: '/bahmni-v2/home/', text: 'Home' }), out]);
     m.style.top = Math.round(r.bottom + 6) + 'px';
     m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
     root.appendChild(m);
   }, true);
+  // Bahmni 2.0 screens hide Log out inside the "Hi, <user>" menu, as one small grey item. Put a clear red Log out button
+  // right beside the user menu: one click signs out (confirmed by the server) and returns to the sign-in cards,
+  // where another role can be chosen (owner, 12 Dec 2026).
+  var HDR_OUT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg>';
+  function headerLogout() {
+    var btn = document.getElementById('vp-hdr-logout');
+    var u = BILLING ? null : (document.getElementById('user-global-action') || document.querySelector('[data-testid="global-action-user"]'));
+    // older screens (Patient Documents, In-Patient, ...) keep Log out behind a small user icon at the header's right end
+    var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info') : null;
+    if (old) u = old;
+    var q = u && u.getBoundingClientRect();
+    if (!q || q.width < 2 || q.top > 80) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
+    if (!btn) {
+      btn = el('button', { id: 'vp-hdr-logout', class: 'vp-hdr-logout', type: 'button', 'aria-label': 'Log out',
+        title: 'Log out and go back to the sign-in cards (to choose another role)', onclick: function () { openmrsSignOut(btn); } });
+      btn.innerHTML = HDR_OUT_ICON + '<span>Log out</span>';
+    }
+    btn.classList.toggle('vp-hdr-logout-old', !!old);   // floats beside the icon (both float right)
+    if (u.nextSibling !== btn) u.parentNode.insertBefore(btn, u.nextSibling);
+  }
+  // Older-style screens (Appointments, the Clinical patient search) have a header with only a Home arrow and no way to
+  // log out. Where that header's right end is empty and no Log out is visible, add a small Log out button there.
+  var deniedAt = null;
+  function legacyLogout() {
+    var btn = document.getElementById('vp-legacy-logout');
+    var bar = BILLING ? null : document.querySelector('.opd-header-wrapper');
+    var r = bar && bar.getBoundingClientRect();
+    var legacyApp = !BILLING && /^\/(bahmni|appointments)\//.test(location.pathname) && !/^\/bahmni\/home\//.test(location.pathname);
+    // an app the role may not use (e.g. Reception opening Clinical by link) shows only "doesn't have the relevant
+    // privilege" on a blank page: no header, so no way out. Offer Log out there too (top right), until the page changes.
+    if (legacyApp && !r && document.body && (deniedAt === location.href ||
+        (document.body.textContent || '').indexOf('have the relevant privilege') >= 0)) {
+      deniedAt = location.href;
+      r = { top: 0, height: 52, right: innerWidth };
+    } else if (deniedAt && deniedAt !== location.href) deniedAt = null;
+    var ok = r && r.height >= 30 && r.top < 10 && legacyApp;
+    if (ok) {
+      var shown = [].some.call(document.querySelectorAll('a, button, li'), function (e) {
+        if (e.id === 'vp-legacy-logout' || !/^\s*(log\s?out|sign out)\s*$/i.test(e.textContent)) return false;
+        // on screen in both directions (a closed slide-in menu parks its Log out beside the screen) and not hidden
+        var q = e.getBoundingClientRect(), cs = getComputedStyle(e);
+        return q.width > 2 && q.height > 2 && q.bottom > 0 && q.top < innerHeight && q.right > 0 && q.left < innerWidth &&
+          cs.visibility !== 'hidden' && +cs.opacity > 0.05;
+      });
+      if (shown) ok = false;
+    }
+    if (ok && !btn) {   // place it only if nothing of the page's own sits at the header's right end
+      var hit = document.elementFromPoint(Math.max(0, r.right - 70), r.top + r.height / 2);
+      if (hit && hit.closest && hit.closest('a, button, input, select, [role=button]')) ok = false;
+    }
+    if (!ok) { if (btn) btn.parentNode.removeChild(btn); return; }
+    // on the no-privilege page there is no dark header behind it: solid style
+    if (btn) { btn.classList.toggle('vp-ll-solid', deniedAt === location.href); return; }
+    btn = el('button', { id: 'vp-legacy-logout', class: 'vp-legacy-logout', type: 'button', title: 'Log out', onclick: function () { openmrsSignOut(btn); } });
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></svg><span>Log out</span>';
+    btn.style.top = Math.round(r.top + (r.height - 34) / 2) + 'px';
+    if (deniedAt === location.href) btn.classList.add('vp-ll-solid');
+    document.body.appendChild(btn);
+  }
   ['click', 'keyup', 'input'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(fabsUnderList, 60); setTimeout(fabsUnderList, 300); }, true); });
   function ensureResetButton() {
     if (!RESET || (SITE && SITE.mode === 'hospital') || !document.body) return;
@@ -1217,9 +1553,9 @@
       cards.insertBefore(el('p', { class: 'vp-cards-wipe', text: WIPE_NOTE }), head ? head.nextSibling : cards.firstChild);
     }
     var hdrTag = document.getElementById('vp-hdr-badge');
-    if (hdrTag && hdrTag.title.indexOf('erased') < 0) hdrTag.title = 'Demo environment. ' + WIPE_NOTE;
+    if (hdrTag && hdrTag.title !== 'Demo environment. ' + WIPE_NOTE) hdrTag.title = 'Demo environment. ' + WIPE_NOTE;
     var b = document.getElementById('vp-reset');
-    if (!b) b = el('button', { id: 'vp-reset', type: 'button', class: 'vp-reset-btn', text: 'Reset demo', title: 'Put the demo back to its starting data. ' + WIPE_NOTE, onclick: openResetDialog });
+    if (!b) b = el('button', { id: 'vp-reset', type: 'button', class: 'vp-reset-btn', text: 'Reset demo', title: 'Put the demo back to its starting data: the demo hospital and its history stay, what was entered since the last reset is removed.', onclick: openResetDialog });
     // placed again on every tick: the app header often renders after the first check
     if (hdrTag && hdrTag.parentNode) { if (b.previousSibling !== hdrTag) hdrTag.parentNode.insertBefore(b, hdrTag.nextSibling); }
     else { var badge = root && root.querySelector('.vp-badge'); if (badge && b.parentNode !== badge) badge.appendChild(b); }
@@ -1244,9 +1580,9 @@
     }
     var box = el('div', { class: 'vp-tour' }, [
       el('h2', { text: 'Reset the demo hospital?' }),
-      el('p', { text: 'This deletes everything entered since the last reset, by you and by anyone else using the demo right now.' }),
+      el('p', { text: 'This removes everything entered since the last reset (patients, visits, results, bills), by you and by anyone else using the demo right now. The demo hospital and its history stay.' }),
       choice || el('p', { text: 'The starting demo patients and price list are put back.' }),
-      el('p', { text: 'The system is unavailable for about 5 to 10 minutes while it resets. Every night at 3:00 am it returns to the demo hospital with history.' }),
+      el('p', { text: 'The system is unavailable for about 5 to 10 minutes while it resets. Nothing is erased automatically: the demo changes only when someone presses Reset demo.' }),
       msg,
       el('div', { class: 'vp-tour-actions' }, [el('button', { type: 'button', class: 'vp-link', text: 'Cancel', onclick: close }), el('span', { class: 'vp-grow' }), go])
     ]);
@@ -1369,7 +1705,9 @@
     var user = document.getElementById('username'), pass = document.getElementById('password');
     if (!form || !user || !pass) return;
     form.classList.add('vp-cards-mode');
-    var signIn = function (a) {
+    var signIn = function (a, gotoPath) {
+      // the Biostatistics card signs in as the administrator and then opens Biostatistics (goStats)
+      if (gotoPath) session.set('goto', JSON.stringify({ p: gotoPath, t: Date.now() })); else session.del('goto');
       box.busy('Signing in as ' + a.t + ELLIPSIS);
       session.set('autoloc', String(Date.now()));
       // End any session left over from the previous role (login page reopened without a full logout).
@@ -1387,15 +1725,31 @@
     };
     var box = cardsBox('vp-cards', 'Click your role to enter. No password needed.', ACCOUNTS.map(function (a) {
       return card(a.t, a.d, function () { signIn(a); });
-    }).concat([card('Billing', 'Invoices, payments and receipts in UGX', function () { location.href = '/vipers-gate/to-billing'; })]), form);
+    }).concat([card('Billing', 'Invoices, payments and receipts in UGX', function () { location.href = '/vipers-gate/to-billing'; }),
+      // last card: Biostatistics stands outside the patient journey; the administrator may open it
+      card('Biostatistics', 'Trends and analysis across the whole hospital', function () {
+        var adm = ACCOUNTS.filter(function (x) { return x.u === 'demo.admin'; })[0];
+        if (adm) signIn(adm, '/vipers-stats/');
+      })]), form);
     var body = form.querySelector('.login-body') || form;
     body.insertBefore(box, body.querySelector('.form-field'));
     var retry = session.get('retry');
     if (retry) {
       session.del('retry'); session.set('retried', '1');
       var a = ACCOUNTS.filter(function (x) { return x.u === retry; })[0];
-      if (a) setTimeout(function () { signIn(a); }, 500);
+      var gp = null; try { gp = JSON.parse(session.get('goto') || 'null'); } catch (e) {}
+      if (a) setTimeout(function () { signIn(a, gp && gp.p); }, 500);   // a retry keeps the Biostatistics destination
     }
+  }
+  // after the Biostatistics card's sign-in reaches Home, open Biostatistics (only within 3 minutes of the click)
+  function goStats() {
+    var g = session.get('goto');
+    if (!g || BILLING) return;
+    var homeNow = /\/bahmni-v2\/home/.test(location.pathname) || (/\/bahmni\/home/.test(location.pathname) && /#\/dashboard/.test(location.hash));
+    if (!homeNow) return;
+    session.del('goto');
+    try { g = JSON.parse(g); } catch (e) { return; }
+    if (g && /^\/vipers-stats\/$/.test(g.p) && Date.now() - g.t < 180000) location.replace(g.p);
   }
   // after a card sign-in, pick the hospital on the "choose location" step automatically
   function autoLocation() {
@@ -1431,7 +1785,7 @@
     // also when Crater's server itself sent the browser here (the page never loaded, so nothing above could notice)
     if (store.get('billingIn') === '1') endedNote = '1';
     store.set('billingIn', '');
-    if (endedNote) box.insertBefore(el('p', { class: 'vp-cards-ended', role: 'status', text: 'Your Billing session had ended (Billing signs you out after 24 minutes without use, and the demo is reset every night). Click Enter Billing as Cashier to continue.' }), box.firstChild);
+    if (endedNote) box.insertBefore(el('p', { class: 'vp-cards-ended', role: 'status', text: 'Your Billing session had ended (Billing signs you out after 24 minutes without use, and a Reset demo signs everyone out). Click Enter Billing as Cashier to continue.' }), box.firstChild);
     var back = el('a', { class: 'vp-cards-back', href: HOSPITAL_HOME });
     back.innerHTML = BACK_ICON + '<span>Back to ' + BRAND + '</span>';
     box.appendChild(back);
@@ -1648,7 +2002,7 @@
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     window.addEventListener('hashchange', onRoute);
     document.addEventListener('error', avatarFallback, true);   // image load errors do not bubble: capture phase
-    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); ensureResetButton(); hideDemoPasswordChange(); labelBedButtons(); try { upgradeIcons(); homeDashboard(); ensureStatsTile(); hideUnusedPanels(); cleanLabels(); } catch (e) {} liftAboveBottomBars(); fabsUnderList(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); try { paymentFormFix(); } catch (e) {} }, 700);
+    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); ensureResetButton(); hideDemoPasswordChange(); labelBedButtons(); try { upgradeIcons(); homeDashboard(); ensureStatsTile(); tileBriefs(); hideUnusedPanels(); cleanLabels(); } catch (e) {} liftAboveBottomBars(); fabsUnderList(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); try { paymentFormFix(); } catch (e) {} try { goStats(); } catch (e) {} try { legacyLogout(); } catch (e) {} try { headerLogout(); } catch (e) {} }, 700);
     window.addEventListener('resize', liftAboveBottomBars); // SPA routes that don't fire hashchange
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanels(); });
   }

@@ -136,6 +136,22 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     ok('Persisted: vitals observations', vitalsSeen >= 4, `${vitalsSeen}/5; ` + api.obs.slice(0, 8).join('; '));
     ok('Persisted: lab order', api.serviceRequests.some(n => labRe.test(n)), api.serviceRequests.join('; '));
     ok('Persisted: medication order', api.medications.some(n => C.medRe.test(n)), api.medications.join('; '));
+    // the saved prescription itself, not just its name: dose, frequency and duration of the newest order for this drug
+    // (Codex hospital review 2026-12-11: a wrong saved dose or schedule must fail)
+    const orders = await page.evaluate(async p => {
+      const v = 'custom:(uuid,dateActivated,display,drug:(display),concept:(display),dose,doseUnits:(display),frequency:(display),duration,durationUnits:(display),dosingInstructions)';
+      const j = await fetch(`/openmrs/ws/rest/v1/order?patient=${p}&t=drugorder&limit=100&v=${v}`, { headers: { Accept: 'application/json' } }).then(r => r.json()).catch(() => ({}));
+      return j.results || [];
+    }, P);
+    const rx = orders.filter(o => C.medRe.test(`${o.display} ${o.drug ? o.drug.display : ''} ${o.concept ? o.concept.display : ''}`))
+      .sort((a, b) => String(b.dateActivated).localeCompare(String(a.dateActivated)))[0] || {};
+    let dosing = {}; try { dosing = JSON.parse(rx.dosingInstructions || "{}"); } catch (e) { dosing = {}; }
+    const rxDose = rx.dose != null ? rx.dose : dosing.dose;
+    const rxFreq = (rx.frequency && rx.frequency.display) || dosing.frequency || '';
+    const rxDays = rx.duration != null ? rx.duration : dosing.duration;
+    ok(`Persisted: prescription is ${C.dose}, ${C.freq.toLowerCase()}, ${C.days} days`,
+      !!rx.uuid && Number(rxDose) === Number(C.dose) && new RegExp(`^${esc(C.freq)}$`, 'i').test(rxFreq.trim()) && Number(rxDays) === Number(C.days),
+      JSON.stringify({ dose: rxDose, unit: rx.doseUnits && rx.doseUnits.display, frequency: rxFreq, duration: rxDays, durationUnits: rx.durationUnits && rx.durationUnits.display, at: rx.dateActivated }));
     ok('Persisted: diagnosis', [...api.conditions, ...api.diagnoses].some(n => dxRe.test(n || '')), [...api.conditions, ...api.diagnoses].join('; '));
     console.log('RESULTS', JSON.stringify(R));
   } catch (e) {

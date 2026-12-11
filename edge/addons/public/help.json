@@ -308,9 +308,10 @@
     },
     "biostatistics": {
       "title": "Biostatistics",
-      "tip": "Hospital-wide clinical and operational analysis. Choose Daily, Weekly, Monthly or Quarterly at the top; every section has a written Analysis, charts with a Table button, and 'How to read this section'.",
+      "tip": "Hospital-wide clinical and operational analysis. It is live: figures update by themselves as staff work. Choose Daily, Weekly, Monthly, Quarterly or Custom (any dates on the calendar) at the top; every section has a written Analysis, charts with a Table button, and 'How to read this section'.",
       "steps": [
-        "Pick the period at the top right: Daily (last 30 days), Weekly (26 weeks), Monthly (12 months) or Quarterly (8 quarters).",
+        "Pick the period at the top right: Daily (last 30 days), Weekly (26 weeks), Monthly (12 months), Quarterly (8 quarters), or Custom: choose From and To on the calendar; the chosen period is compared with the same number of days before it.",
+        "The figures are live: the green 'Live' label at the top shows when they were last updated; new visits, results, admissions and payments appear within about half a minute.",
         "Overview compares the last complete period with the one before it; the period still in progress is shown faded and is never used for comparisons.",
         "Jump to a section with the chips under the title: Patient flow, Age and sex, Diagnoses, Malaria, Laboratory, Vital signs, Wards, Appointments, Prescribing and Billing.",
         "Hover over a bar or point for exact numbers, or click Table under a chart to see every figure.",
@@ -608,7 +609,7 @@
         "home",
         "biostatistics"
       ],
-      "a": "Home > Biostatistics tile (doctors and administrators). It opens hospital-wide analysis with daily, weekly, monthly and quarterly views."
+      "a": "Home > Biostatistics tile (doctors and administrators). It opens live, hospital-wide analysis with daily, weekly, monthly, quarterly and custom (calendar) periods."
     },
     {
       "q": "Who can see Biostatistics?",
@@ -694,7 +695,7 @@
       "pages": [
         "biostatistics"
       ],
-      "a": "The figures are recalculated every 10 minutes from the clinical record and Billing; the time is shown at the top of the page as 'Data to ...'."
+      "a": "The page is live: the server checks the clinical record and Billing every 20 seconds and recalculates as soon as anything changed, and the open page updates by itself (see 'Live - updated ...' at the top)."
     },
     {
       "q": "Why do counts compare daily rates?",
