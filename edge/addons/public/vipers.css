@@ -89,6 +89,13 @@
 #vipers-root .vp-del-go { background: #b42318; border: 1px solid #b42318; color: #fff; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
 #vipers-root .vp-del-go[disabled] { opacity: .45; cursor: not-allowed; }
 
+/* Shared public demo: "Reset demo" (header next to DEMO ENVIRONMENT, or the bottom-left badge) + nightly-wipe notice */
+.vp-reset-btn { margin-left: 10px; height: 26px; padding: 0 10px; border-radius: 999px; border: 1px solid #f5c98b; background: #fff8eb; color: #92400e;
+  font: 600 12px/1 "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; white-space: nowrap; align-self: center; }
+.vp-reset-btn:hover { background: #fdecc8; }
+.vp-cards .vp-cards-wipe { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid #f5c98b; background: #fff8eb; color: #7c2d12;
+  font: 500 13px/1.45 "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; text-align: left; }
+
 /* small screens: keep the layer out of the way */
 @media (max-width: 640px) {
   #vipers-root .vp-badge-note { display: none; }
@@ -245,18 +252,8 @@ html:not(.vp-ready)::after { content: "Loading VIPERS HOSPITAL\2026"; position: 
 
 /* ======================= VIPERS theme (28 Oct 2026 redesign) ======================= */
 :root { --vt-teal: #0f766e; --vt-teal-d: #0b5f58; --vt-ink: #0f2a37; --vt-muted: #5b6b7a; --vt-line: #e2ecec;
-  --vt-bg: radial-gradient(640px 420px at 0% 0%, rgba(15,118,110,.09), transparent 70%),
-           radial-gradient(760px 520px at 100% 100%, rgba(15,118,110,.11), transparent 70%),
-           radial-gradient(520px 320px at 92% 8%, rgba(37,99,235,.05), transparent 70%),
-           linear-gradient(180deg, #f6fafa 0%, #edf5f4 100%);
-  --vt-nature: linear-gradient(180deg, rgba(246,250,250,.30) 0%, rgba(246,250,250,0) 45%), #cfe0ea url(/vipers-assets/nature-bg.jpg) center 62% / cover no-repeat; }
+}
 
-/* --- Home (2.0): soft background, faint cross and dots --- */
-main[class*="HomePage_homePageBody"] { background: var(--vt-nature) !important; min-height: calc(100vh - 48px); position: relative; overflow: hidden; }
-main[class*="HomePage_homePageBody"]::before { content: ""; position: absolute; left: 3%; bottom: 8%; width: 150px; height: 150px; opacity: .08; pointer-events: none;
-  background: linear-gradient(var(--vt-teal), var(--vt-teal)) center / 48px 100% no-repeat, linear-gradient(var(--vt-teal), var(--vt-teal)) center / 100% 48px no-repeat; }
-main[class*="HomePage_homePageBody"]::after { content: ""; position: absolute; right: 4%; top: 46%; width: 120px; height: 100px; opacity: .35; pointer-events: none;
-  background: radial-gradient(circle, #9fc9c4 1.6px, transparent 2px) 0 0 / 20px 20px; }
 [class*="HomePageGrid_container"] { padding: 56px 24px 110px !important; display: flex !important; justify-content: center; position: relative; z-index: 1; }
 [class*="HomePageGrid_tileGrid"] { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 28px !important; max-width: 1080px; width: 100%; }
 
@@ -279,16 +276,6 @@ a[class*="AppTile_tile"] [class*="AppTile_bottom"] > span svg { width: 30px !imp
 a[class*="AppTile_tile"] [class*="AppTile_bottom"] > svg { grid-area: arrow; position: relative; z-index: 1; width: 44px !important; height: 44px !important; padding: 12px;
   border-radius: 50%; background: var(--t); color: var(--c) !important; fill: var(--c) !important; transition: transform .18s ease; }
 a[class*="AppTile_tile"]:hover [class*="AppTile_bottom"] > svg { transform: translateX(3px); }
-a[data-testid$="registration.new"], a[data-testid$="bahmni.registration"] { --c: #0f766e; --t: #dcf2ee; }
-a[data-testid$="clinical"]               { --c: #2563eb; --t: #e2ecff; }
-a[data-testid$="reports"]                { --c: #6d28d9; --t: #ece6fe; }
-a[data-testid$="implementer.interface"]  { --c: #4338ca; --t: #e5e7fb; }
-a[data-testid$="bahmni.lab"]             { --c: #0e7490; --t: #daf2f7; }
-a[data-testid$="admin"]                  { --c: #334155; --t: #e6ebf1; }
-a[data-testid$="document.upload"]        { --c: #c2410c; --t: #ffe8d6; }
-a[data-testid$="appointment.scheduling"] { --c: #be123c; --t: #ffe2e7; }
-a[data-testid$="vipers.billing"]         { --c: #15803d; --t: #dbf4e2; }
-a[data-testid$="adt"]                    { --c: #b45309; --t: #fdeccf; }
 @media (max-width: 700px) {
   [class*="HomePageGrid_container"] { padding: 24px 16px 110px !important; }
   [class*="HomePageGrid_tileGrid"] { gap: 16px !important; }
@@ -296,65 +283,19 @@ a[data-testid$="adt"]                    { --c: #b45309; --t: #fdeccf; }
   a[class*="AppTile_tile"] [class*="AppTile_bottom"] > span { width: 56px; height: 56px; border-radius: 15px; }
 }
 
-/* the photo background replaces the faint cross / dots decorations */
-main[class*="HomePage_homePageBody"]::before, main[class*="HomePage_homePageBody"]::after { content: none !important; }
-/* --- 2.0 header --- */
-html:not(.vp-billing) .cds--header { background: linear-gradient(90deg, #0d6b63 0%, #0f766e 45%, #0b5f58 100%) !important; border-bottom: 0 !important; box-shadow: 0 2px 12px rgba(11,95,88,.22); }
 
-/* --- Sign-in page --- */
-html.vp-page-login body { background: var(--vt-nature) !important; background-attachment: fixed !important; }
-html.vp-page-login .login { background: #fff !important; border: 1px solid var(--vt-line) !important; border-radius: 22px !important;
-  box-shadow: 0 2px 6px rgba(15,42,55,.04), 0 28px 60px -28px rgba(15,118,110,.40) !important; }
-html.vp-page-login .login .reg-header { background: linear-gradient(90deg, #0f766e, #0b5f58) !important; border: 0 !important; border-radius: 21px 21px 0 0; }
 html.vp-page-login .login { height: auto !important; max-height: none !important; }
 html.vp-page-login #locale { background: #fff !important; color: var(--vt-ink) !important; border: 0 !important; border-radius: 8px !important; min-width: 110px; height: 32px; padding: 0 8px; }
-html.vp-page-login .title_text, html.vp-page-login .emr-login-text { color: var(--vt-ink) !important; }
-.vp-cards .vp-card { border-radius: 14px; border-left-width: 1px; border-color: var(--vt-line); box-shadow: 0 6px 18px -12px rgba(15,118,110,.35); transition: transform .15s ease, box-shadow .15s ease; }
-.vp-cards .vp-card:hover { transform: translateY(-2px); box-shadow: 0 12px 26px -14px rgba(15,118,110,.45); background: #f3fbfa; }
-.vp-cards .vp-card-title { color: var(--vt-ink); font-size: 17px; }
-html.vp-page-login .login .confirm { background: var(--vt-teal) !important; border-color: var(--vt-teal) !important; border-radius: 10px !important; }
 
 /* --- Older-generation screens (Clinical list, In-Patient, Admin, Reports, Appointments): same look as 2.0 --- */
-html:not(.vp-billing) body:has(.opd-header-wrapper), html:not(.vp-billing) body:has(.dashboard .apps) { background-color: #f4f8f8 !important; }
-html:not(.vp-billing) .opd-header-wrapper, html:not(.vp-billing) .opd-header-wrapper > header, html:not(.vp-billing) .opd-header-wrapper header {
-  background: linear-gradient(90deg, #0d6b63 0%, #0f766e 45%, #0b5f58 100%) !important; border: 0 !important; }
-html:not(.vp-billing) .opd-header-wrapper { box-shadow: 0 2px 12px rgba(11,95,88,.22); }
 html:not(.vp-billing) .opd-header-wrapper .back-btn { background: rgba(255,255,255,.14) !important; border-radius: 10px !important; margin: 4px !important; }
 html:not(.vp-billing) .opd-header-wrapper .back-btn:hover { background: rgba(255,255,255,.24) !important; }
-/* panels and their title bars (e.g. ward bars, Reports, Vitals) */
-html:not(.vp-billing) .section-grid { background: #fff !important; border: 1px solid var(--vt-line) !important; border-radius: 14px !important; box-shadow: 0 10px 28px -20px rgba(15,118,110,.40); margin-bottom: 14px !important; }
-html:not(.vp-billing) .section-title { background: linear-gradient(90deg, #0f766e, #128a80) !important; color: #fff !important; border: 0 !important; border-radius: 13px 13px 0 0 !important; }
-html:not(.vp-billing) .section-grid > .section-title:only-child { border-radius: 13px !important; }
-/* tabs */
-html:not(.vp-billing) .tab-item > a { background: #e4f1ef !important; color: var(--vt-teal-d) !important; border: 0 !important; border-radius: 10px 10px 0 0 !important; font-weight: 600; }
-html:not(.vp-billing) .tab-item > a:hover { background: #d3e9e6 !important; }
-html:not(.vp-billing) .tab-item.tab-selected > a, html:not(.vp-billing) .tab-item.active > a, html:not(.vp-billing) .tab-item > a.active { background: var(--vt-teal) !important; color: #fff !important; }
-/* buttons: lime green -> brand teal */
-html:not(.vp-billing) button.confirm, html:not(.vp-billing) input.confirm, html:not(.vp-billing) a.confirm, html:not(.vp-billing) .button.confirm {
-  background: var(--vt-teal) !important; background-image: none !important; border: 1px solid var(--vt-teal) !important; color: #fff !important;
-  border-radius: 8px !important; text-shadow: none !important; box-shadow: 0 2px 6px -2px rgba(15,118,110,.45) !important; }
-html:not(.vp-billing) button.confirm:hover, html:not(.vp-billing) a.confirm:hover { background: var(--vt-teal-d) !important; border-color: var(--vt-teal-d) !important; }
-/* patient tiles (Clinical / Lab / In-Patient lists) */
-html:not(.vp-billing) li.active-patient { background: #fff !important; border: 1px solid var(--vt-line) !important; border-radius: 14px !important; margin: 6px !important;
-  box-shadow: 0 8px 20px -16px rgba(15,118,110,.5); transition: transform .15s ease, box-shadow .15s ease; }
-html:not(.vp-billing) li.active-patient:hover { transform: translateY(-2px); box-shadow: 0 14px 26px -16px rgba(15,118,110,.55); border-color: #bfe0db !important; }
-/* Admin dashboard tiles */
-html:not(.vp-billing) .dashboard .apps li > a { background: #fff !important; border: 1px solid var(--vt-line) !important; border-radius: 18px !important;
-  box-shadow: 0 1px 2px rgba(15,42,55,.04), 0 14px 30px -16px rgba(15,118,110,.30) !important; color: var(--vt-ink) !important; transition: transform .15s ease, box-shadow .15s ease; }
-html:not(.vp-billing) .dashboard .apps li > a:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -16px rgba(15,118,110,.38) !important; }
-html:not(.vp-billing) .dashboard .apps li > a i, html:not(.vp-billing) .dashboard .apps li > a .fa { color: var(--vt-teal) !important; }
 /* inputs */
 html:not(.vp-billing) input[type=text]:focus, html:not(.vp-billing) input[type=search]:focus, html:not(.vp-billing) select:focus { outline: 2px solid rgba(15,118,110,.35) !important; outline-offset: 1px; border-color: var(--vt-teal) !important; }
 
-/* --- 2.0 screens: patient dashboard sections as cards, side menu, primary buttons --- */
-html:not(.vp-billing) [class*="DashboardContainer_sectionContainer"] { background: #f4f8f8 !important; }
-html:not(.vp-billing) [class*="DashboardSection_sectionWrapper"] { background: #fff; border: 1px solid var(--vt-line); border-radius: 16px; overflow: hidden;
-  box-shadow: 0 10px 28px -22px rgba(15,118,110,.45); margin-bottom: 16px; }
 html:not(.vp-billing) .cds--side-nav__link[aria-current="page"], html:not(.vp-billing) .cds--side-nav__link--current {
   background: #e4f1ef !important; box-shadow: inset 4px 0 0 var(--vt-teal); }
 html:not(.vp-billing) .cds--side-nav__link[aria-current="page"] .cds--side-nav__link-text, html:not(.vp-billing) .cds--side-nav__link--current .cds--side-nav__link-text { color: var(--vt-teal-d) !important; font-weight: 600; }
-html:not(.vp-billing) .cds--btn--primary:not(:disabled):not(.cds--btn--disabled), html:not(.vp-billing) .bx--btn--primary:not(:disabled):not(.bx--btn--disabled) { background-color: var(--vt-teal) !important; border-color: transparent !important; }
-html:not(.vp-billing) .cds--btn--primary:not(:disabled):hover, html:not(.vp-billing) .bx--btn--primary:not(:disabled):hover { background-color: var(--vt-teal-d) !important; }
 html:not(.vp-billing) .cds--btn--primary:focus, html:not(.vp-billing) .bx--btn--primary:focus { box-shadow: inset 0 0 0 1px #fff, 0 0 0 2px rgba(15,118,110,.45) !important; border-color: transparent !important; }
 .vp-adt-dx { margin: 0; padding: 4px 0 4px 18px; list-style: disc; color: var(--vt-ink); } .vp-adt-dx li { margin: 2px 0; }
 
@@ -400,13 +341,6 @@ html:not(.vp-billing) body:has(.opd-header-wrapper) input[type=text], html:not(.
 .vp-cards .vp-card-desc { grid-area: desc; align-self: start; font-size: 12.5px !important; color: #5b6b7a !important; position: relative; }
 .vp-cards .vp-card-arrow { grid-area: arrow; width: 36px; height: 36px; border-radius: 50%; background: var(--t); color: var(--c); display: flex; align-items: center; justify-content: center; position: relative; transition: transform .15s ease; }
 .vp-cards .vp-card:hover .vp-card-arrow { transform: translateX(3px); }
-.vp-cards .vp-card[data-role="reception"]     { --c: #0f766e; --t: #dcf2ee; }
-.vp-cards .vp-card[data-role="doctor"]        { --c: #2563eb; --t: #e2ecff; }
-.vp-cards .vp-card[data-role="ward-nurse"]    { --c: #b45309; --t: #fdeccf; }
-.vp-cards .vp-card[data-role="laboratory"]    { --c: #0e7490; --t: #daf2f7; }
-.vp-cards .vp-card[data-role="cashier"]       { --c: #a16207; --t: #fdf3c8; }
-.vp-cards .vp-card[data-role="administrator"] { --c: #334155; --t: #e6ebf1; }
-.vp-cards .vp-card[data-role="billing"]       { --c: #15803d; --t: #dbf4e2; }
 .vp-cards .vp-card-grid { gap: 12px !important; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important; }
 /* the stock sign-in box is pinned to the bottom of the window, leaving a white strip under short content */
 html.vp-page-login .login { bottom: auto !important; height: auto !important; }
@@ -422,15 +356,6 @@ html.vp-page-login .login { bottom: auto !important; height: auto !important; }
 html.vp-page-login #locale { width: 130px !important; max-width: 130px !important; }
 html.vp-page-login .login header .locale-wrapper { max-width: none !important; overflow: visible !important; }
 
-/* --- clearer borders everywhere (user feedback 28 Oct): darker line colour, 1.5px on cards and panels --- */
-:root { --vt-line: #bcd3cf; }
-a[class*="AppTile_tile"], .vp-cards .vp-card, html.vp-page-login .login,
-html:not(.vp-billing) .section-grid, html:not(.vp-billing) .dashboard-section, html:not(.vp-billing) .adt .box,
-html:not(.vp-billing) [class*="DashboardSection_sectionWrapper"], html:not(.vp-billing) .dashboard .apps li > a,
-html:not(.vp-billing) li.active-patient { border: 1.5px solid #bcd3cf !important; }
-html:not(.vp-billing) .bed-assignment li.col { border-width: 1.5px !important; border-color: #9fd3b9 !important; }
-html:not(.vp-billing) .bed-assignment li.col.occupied, html:not(.vp-billing) .bed-assignment li.col[class*="occupied"] { border-color: #e9bd73 !important; }
-a[class*="AppTile_tile"]:hover, .vp-cards .vp-card:hover, html:not(.vp-billing) li.active-patient:hover, html:not(.vp-billing) .dashboard .apps li > a:hover { border-color: #7fb8b0 !important; }
 
 /* --- hospital trial servers: notice on the sign-in pages, normal (styled) sign-in form --- */
 .vp-hnotice { margin: 4px 0 16px; padding: 12px 14px; border-radius: 12px; background: #e6f4f1; border: 1.5px solid #bcd3cf; color: #0f2a37; font-size: 14px; line-height: 1.45; }
@@ -443,8 +368,6 @@ html.vp-hospital #vipers-root .vp-badge-tag { background: #fdeccf; color: #92400
 
 /* --- evening mode: one switch for every module; photos, logos, bed icons and documents keep true colours --- */
 html.vp-dark { filter: invert(.9) hue-rotate(180deg); background: #fff; }
-/* the photo background would invert into odd colours: plain soft background in evening mode */
-html.vp-dark.vp-page-login body, html.vp-dark main[class*="HomePage_homePageBody"] { background: var(--vt-bg) !important; }
 html.vp-dark img, html.vp-dark video, html.vp-dark picture, html.vp-dark canvas, html.vp-dark iframe, html.vp-dark object, html.vp-dark embed,
 html.vp-dark .bed-assignment li.col, html.vp-dark [style*="background-image"] { filter: invert(1) hue-rotate(180deg); }
 /* evening mode switch in the top bar (centre of the header; top-right on sign-in pages, under the bar on phones) */
@@ -459,15 +382,10 @@ html.vp-dark .bed-assignment li.col, html.vp-dark [style*="background-image"] { 
 #vipers-root .vp-topswitch[aria-checked="true"] .vp-ts-track { background: #1e293b; }
 #vipers-root .vp-topswitch[aria-checked="true"] .vp-ts-ico { color: #fcd34d; }
 #vipers-root .vp-topswitch[aria-checked="true"] .vp-ts-knob { left: 24px; background: #e2e8f0; }
-html.vp-page-login #vipers-root .vp-topswitch, html.vp-page-billing-login #vipers-root .vp-topswitch, html:not(:has(.cds--header, .opd-header-wrapper, .reg-header, .vp-billing)) #vipers-root .vp-topswitch {
+html.vp-page-login #vipers-root .vp-topswitch, html.vp-page-billing-login #vipers-root .vp-topswitch, html:not(.vp-billing):not(:has(.cds--header, .bx--header, .opd-header-wrapper, .reg-header)) #vipers-root .vp-topswitch {
   left: auto; right: 16px; top: 14px; transform: none; color: #0f2a37; background: #fff; border-color: #bcd3cf; box-shadow: 0 2px 8px rgba(15,42,55,.08); }
 #vipers-root .vp-fabs .vp-topswitch { position: static; transform: none; height: 36px; padding: 0 5px; color: #0f2a37; background: #fff; border-color: #bcd3cf; box-shadow: 0 2px 8px rgba(15,42,55,.08); }
 #vipers-root .vp-fabs .vp-ts-label { display: none; }
-/* evening mode: keep teal header bars dark teal (flip them back), and let the logo invert so its text turns light */
-html.vp-dark .reg-header, html.vp-dark .cds--header, html.vp-dark .opd-header-wrapper, html.vp-dark .section-title,
-html.vp-dark .tab-item.tab-selected > a, html.vp-dark #vipers-root .vp-ai-btn, html.vp-dark #vipers-root .vp-topswitch { filter: invert(1) hue-rotate(180deg); }
-html.vp-dark img.vipers-logo-img, html.vp-dark .clint-logo-wrapper img, html.vp-dark #vp-brand img { filter: none; }
-html.vp-dark .cds--header img, html.vp-dark .opd-header-wrapper img { filter: none; }
 
 /* spinner watchdog banner: shown when a screen's loading spinner has been up for 25 s */
 #vipers-root .vp-stuck { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 2147483003; width: min(560px, calc(100vw - 32px));
@@ -477,3 +395,429 @@ html.vp-dark .cds--header img, html.vp-dark .opd-header-wrapper img { filter: no
 #vipers-root .vp-stuck-actions button { height: 34px; padding: 0 14px; border-radius: 8px; border: 1.5px solid #bcd3cf; background: #fff; color: #0b5f58; font-weight: 600; cursor: pointer; }
 #vipers-root .vp-stuck-actions .vp-stuck-retry { background: #0f766e; border-color: #0f766e; color: #fff; }
 #vipers-root .vp-stuck-actions .vp-link { border: 0; background: none; color: #5b6b7a; text-decoration: underline; }
+
+/* =====================================================================================================================
+   VIPERS PREMIUM - design layer (Dec 2026). Loaded after the base rules above; each rule is defined once, here.
+     1 Fonts            5 Loading screen      9 Home               13 Buttons, fields, tabs   17 Billing
+     2 Tokens           6 Motion             10 Working surfaces   14 Registration search     18 VIPERS controls
+     3 Typography       7 Headers            11 Section titles     15 Lab, Reports            19 Ask Vipers AI
+     4 Background       8 Sign-in            12 Tables             16 Appointments            20 Night mode, scrollbars
+   Palette: deep navy surfaces (--nv-*), teal only for actions/links/focus (--pm-*), neutral surfaces, tinted ink.
+   Scenes (vipers.js sets html[data-vp-scene]): welcome = sign-in + Home over the clear picture; care | lab | office =
+   working screens over the veiled picture. Fonts and clips are served by this server (/vipers-media/), so all of it
+   works offline.
+   ===================================================================================================================== */
+
+/* 1 Fonts (SIL Open Font License; scripts/13-media.sh) ------------------------------------------------------------- */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap; src: url(/vipers-media/fonts/inter-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap; src: url(/vipers-media/fonts/inter-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 500 800; font-display: swap; src: url(/vipers-media/fonts/jakarta-latin.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 500 800; font-display: swap; src: url(/vipers-media/fonts/jakarta-latin-ext.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* 2 Tokens ---------------------------------------------------------------------------------------------------------- */
+:root {
+  --nv-950: #08121f; --nv-900: #0c1a2c; --nv-800: #12253d; --nv-700: #1a3352; --nv-600: #24456c; --nv-100: #e7edf5; --nv-50: #f3f6fa;
+  --pm-700: #08594f; --pm-600: #0b7166; --pm-500: #0f8a7d; --pm-400: #22a89a; --pm-300: #5cc8bb; --pm-100: #d8f4ef; --pm-50: #effaf8;
+  --pm-ink: #13293d; --pm-ink2: #34495e; --pm-muted: #5d6e80; --pm-line: rgba(19,41,61,.10); --pm-line2: rgba(19,41,61,.18);
+  --pm-surface: rgba(255,255,255,.92); --pm-glass-line: rgba(255,255,255,.65);
+  --pm-shadow: 0 1px 1px rgba(12,26,44,.04), 0 2px 6px rgba(12,26,44,.05), 0 22px 48px -28px rgba(12,26,44,.42);
+  --pm-shadow-hover: 0 1px 1px rgba(12,26,44,.05), 0 4px 10px rgba(12,26,44,.07), 0 30px 60px -28px rgba(12,26,44,.52);
+  --pm-action: linear-gradient(180deg, #19a493, #0f8a7d); --pm-action-shadow: 0 10px 22px -12px rgba(15,138,125,.9);
+  --pm-navy-bar: linear-gradient(100deg, rgba(8,18,31,.94) 0%, rgba(18,37,61,.93) 60%, rgba(26,51,82,.92) 100%);
+  --pm-r-lg: 20px; --pm-r: 14px; --pm-ease: cubic-bezier(.2,.8,.2,1);
+  --pm-font: "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --pm-display: "Plus Jakarta Sans", "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+/* 3 Typography: Inter for text (icon fonts excluded), Plus Jakarta Sans for headings, aligned figures in tables ----- */
+html body, html body :is(div, span, p, a, button, input, select, textarea, label, li, td, th, h1, h2, h3, h4, h5, h6, strong, b, em, small, legend, option, dt, dd, section, header, nav, main, aside, footer, table, ul, ol, form):not(.fa):not([class^="fa-"]):not([class*=" fa-"]):not(.glyphicon):not([class*="icon-"]):not(.material-icons) {
+  font-family: var(--pm-font) !important; }
+html body { font-feature-settings: "cv11", "ss01"; letter-spacing: -.003em; color: var(--pm-ink); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+html body :is(h1, h2, h3, .section-title, .vp-welcome h1, a[class*="AppTile_tile"] h2, .vp-cards .vp-card-title, .vp-tour h2, .vp-panel h2, .cds--modal-header__heading, .cds--data-table-header__title):not(.fa) {
+  font-family: var(--pm-display) !important; letter-spacing: -.012em; }
+html body :is(table, .cds--data-table, .vp-stat-num, [class*="amount"], [class*="Amount"]) { font-variant-numeric: tabular-nums; }
+html { scroll-behavior: smooth; }
+
+/* 4 Background: fixed layer (#vp-bg in #vipers-root) with two crossfading frames (video or photo) ------------------------ */
+html.vp-bgfx { background: var(--nv-950) !important; }
+html.vp-bgfx body { background: transparent !important; background-image: none !important; }
+#vp-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: radial-gradient(1200px 700px at 15% 10%, #17324f 0%, transparent 60%), radial-gradient(1000px 800px at 90% 90%, #12253d 0%, transparent 60%), var(--nv-950); }
+#vp-bg .vp-frame { position: absolute; inset: 0; opacity: 0; transition: opacity 1.5s var(--pm-ease); }
+#vp-bg .vp-frame.vp-on { opacity: 1; }
+#vp-bg .vp-frame > :is(video, img) { position: absolute; inset: -4%; width: 108%; height: 108%; object-fit: cover; }
+#vp-bg .vp-frame.vp-on > video { animation: pm-drift 46s ease-in-out infinite alternate; }
+#vp-bg .vp-frame.vp-on > img { animation: pm-zoom 12s ease-out both; }     /* each photo drifts in slowly while on show */
+@keyframes pm-zoom { from { transform: scale(1.02) translate3d(0,0,0); } to { transform: scale(1.10) translate3d(-1%, -.8%, 0); } }
+@keyframes pm-drift { from { transform: scale(1.02) translate3d(0,0,0); } to { transform: scale(1.09) translate3d(-1.2%, -1%, 0); } }
+#vp-bg .vp-bg-tint { position: absolute; inset: 0; }
+html[data-vp-scene="welcome"] #vp-bg .vp-bg-tint {          /* the picture is the hero: navy wash, a touch of teal light */
+  background: radial-gradient(70% 60% at 20% 15%, rgba(34,168,154,.18) 0%, transparent 60%),
+              radial-gradient(120% 90% at 50% 40%, rgba(8,18,31,.28) 0%, rgba(8,18,31,.70) 68%, rgba(8,18,31,.90) 100%),
+              linear-gradient(180deg, rgba(8,18,31,.55) 0%, rgba(8,18,31,.12) 42%, rgba(8,18,31,.66) 100%); }
+/* working screens: the clip stays recognisable behind a light veil; content sits on solid cards above it */
+html:not([data-vp-scene="welcome"]) #vp-bg .vp-frame > * { filter: blur(1.5px) saturate(1.1); }
+html:not([data-vp-scene="welcome"]) #vp-bg .vp-bg-tint { background: linear-gradient(180deg, rgba(243,246,250,.70) 0%, rgba(240,244,249,.78) 100%); }
+html.vp-billing:not(.vp-page-billing-login) #vp-bg .vp-bg-tint { background: linear-gradient(180deg, rgba(243,246,250,.76), rgba(240,244,249,.82)); }
+@media (prefers-reduced-motion: reduce) { #vp-bg .vp-frame.vp-on > * { animation: none; } }
+
+/* 5 Loading hint: only a small pill - the screen itself shows as soon as anything is drawn (a full-screen cover made every
+   slow moment look like a blank page). The navy page background (part 4) means there is no white flash meanwhile. ----- */
+html:not(.vp-ready)::after { background: rgba(12,26,44,.88) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.18) !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); top: 54% !important; letter-spacing: .02em; }
+
+/* 6 Motion: cards ease in, staggered ---------------------------------------------------------------------------------- */
+@keyframes pm-rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  a[class*="AppTile_tile"], .vp-cards .vp-card, .vp-dash .vp-stat, html:not(.vp-billing) .dashboard .apps li { animation: pm-rise .55s var(--pm-ease) both; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .vp-dash .vp-stat, .dashboard .apps li):nth-child(2) { animation-delay: .05s; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .vp-dash .vp-stat, .dashboard .apps li):nth-child(3) { animation-delay: .10s; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .vp-dash .vp-stat, .dashboard .apps li):nth-child(4) { animation-delay: .15s; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .dashboard .apps li):nth-child(5) { animation-delay: .20s; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .dashboard .apps li):nth-child(6) { animation-delay: .25s; }
+  :is(a[class*="AppTile_tile"], .vp-cards .vp-card, .dashboard .apps li):nth-child(n+7) { animation-delay: .30s; }
+}
+
+/* 7 Headers: deep navy glass with a fine teal line (2.0, older apps, Lab, Billing) ---------------------------------- */
+html:not(.vp-billing) .cds--header, html:not(.vp-billing) .opd-header-wrapper, html:not(.vp-billing) .opd-header-wrapper header, .bx--header, html.vp-billing header.fixed, html.vp-billing .bg-gradient-to-r {
+  background: var(--pm-navy-bar) !important; border-bottom: 0 !important;
+  -webkit-backdrop-filter: saturate(160%) blur(14px); backdrop-filter: saturate(160%) blur(14px);
+  box-shadow: inset 0 -1px 0 rgba(34,168,154,.35), 0 10px 30px -18px rgba(8,18,31,.85) !important; }
+html:not(.vp-billing) .cds--header a, html:not(.vp-billing) .cds--header button:not(.vp-reset-btn), html:not(.vp-billing) .cds--header__name { color: #eef3f8 !important; }
+html:not(.vp-billing) .cds--header__menu-item:hover, html:not(.vp-billing) .cds--header__action:hover { background: rgba(255,255,255,.10) !important; }
+html:not(.vp-billing) .opd-header-wrapper a.back-btn-link { color: #fff !important; }
+html:not(.vp-billing) .opd-header-wrapper a.back-btn-noIcon.active { background: rgba(255,255,255,.16) !important; border-radius: 10px; }
+#vp-hdr-badge { border-color: rgba(255,255,255,.28); color: #e7edf5 !important; background: rgba(255,255,255,.06); }
+.vp-reset-btn { color: #92400e !important; background: rgba(255,248,235,.96); border-color: rgba(245,201,139,.9); box-shadow: 0 4px 14px -8px rgba(146,64,14,.6); transition: transform .2s var(--pm-ease), background .2s; }
+.vp-reset-btn:hover { transform: translateY(-1px); }
+/* location selector in the 2.0 header: translucent pill, readable menu */
+html:not(.vp-billing) .cds--header :is(.cds--list-box, .cds--dropdown) { background: rgba(255,255,255,.08) !important; border: 1px solid rgba(255,255,255,.18) !important;
+  border-radius: 12px !important; height: 34px !important; margin-top: 7px; transition: background .2s; }
+html:not(.vp-billing) .cds--header .cds--list-box:hover { background: rgba(255,255,255,.14) !important; }
+html:not(.vp-billing) .cds--header :is(.cds--list-box__field, .cds--list-box__label, .cds--list-box__menu-icon svg) { color: #eef3f8 !important; fill: #eef3f8 !important; font-weight: 500 !important; }
+html:not(.vp-billing) .cds--header .cds--list-box__menu { background: #fff !important; border-radius: 12px !important; margin-top: 6px; box-shadow: var(--pm-shadow-hover) !important; overflow: hidden; border: 1px solid var(--pm-line) !important; }
+html:not(.vp-billing) .cds--header .cds--list-box__menu-item { color: var(--pm-ink) !important; }
+html:not(.vp-billing) .cds--header :is(.cds--list-box__menu-item:hover, .cds--list-box__menu-item--active) { background: var(--nv-50) !important; }
+html:not(.vp-billing) .cds--header .cds--list-box__menu-item__selected-icon { fill: var(--pm-500) !important; }
+/* Bahmni's lime success buttons and links (e.g. Consultation on the patient dashboard) -> the teal action; other header buttons are quiet glass */
+html:not(.vp-billing) :is(a.btn--success, button.btn--success, a.quick-links, .opd-header-wrapper button.consultation-btn:not(.confirm)) { background: var(--pm-action) !important; color: #fff !important; border: 0 !important; border-radius: 12px !important;
+  font-weight: 650 !important; text-shadow: none !important; box-shadow: 0 10px 24px -12px rgba(0,0,0,.55) !important; padding: 0 18px !important; transition: transform .2s var(--pm-ease); }
+/* Bahmni sizes these links by line-height: keep them the height of the neighbouring header buttons */
+html:not(.vp-billing) .opd-header-wrapper :is(a.btn--success, a.quick-links) { display: inline-block !important; height: 40px !important; line-height: 40px !important; padding: 0 16px !important; margin-top: 6px !important; vertical-align: top; text-decoration: none !important; }
+html:not(.vp-billing) :is(a.btn--success, button.btn--success, a.quick-links, .opd-header-wrapper button.consultation-btn:not(.confirm)):hover { transform: translateY(-1px); background: var(--pm-action) !important; }
+html:not(.vp-billing) .opd-header-wrapper :is(button.btn-icon, button.toggle-patient, .btn-user-info) {
+  background: rgba(255,255,255,.12) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.22) !important; border-radius: 12px !important; text-shadow: none !important; box-shadow: none !important; }
+html:not(.vp-billing) .opd-header-wrapper :is(button.btn-icon, button.toggle-patient):hover { background: rgba(255,255,255,.22) !important; }
+html:not(.vp-billing) .opd-header-wrapper :is(button.btn-icon, button.toggle-patient) * { color: #fff !important; }
+
+/* 8 Sign-in: white wordmark over the picture, glass card, role cards ------------------------------------------------- */
+html.vp-page-login :is(body .reg-wrapper, .login-wrapper) { background: transparent !important; }
+html.vp-page-login img.vipers-logo-img { content: url(/vipers-assets/logo-white.svg); max-height: 64px; width: auto; filter: drop-shadow(0 6px 18px rgba(0,0,0,.35)); }
+html.vp-page-login :is(.emr-login-text, .power-by) { display: none !important; }
+html.vp-page-login .login { background: rgba(255,255,255,.97) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--pm-glass-line) !important; border-radius: 26px !important; box-shadow: 0 40px 90px -40px rgba(0,0,0,.65), 0 2px 0 rgba(255,255,255,.6) inset !important; overflow: hidden; }
+@media (min-width: 641px) { html.vp-page-login .login { top: 112px !important; } }
+html.vp-page-login .login .reg-header { background: linear-gradient(100deg, var(--nv-900), var(--nv-700)) !important; border-radius: 0 !important; padding: 16px 24px !important;
+  display: flex !important; align-items: center !important; justify-content: space-between; height: auto !important; min-height: 60px; }
+html.vp-page-login .login .reg-header * { margin-top: 0 !important; margin-bottom: 0 !important; }
+html.vp-page-login .login .reg-header :is(h1, h2, label, .login-title) { color: #fff !important; font: 600 20px/1.2 var(--pm-display) !important; }
+.vp-cards .vp-cards-head { font: 600 16px/1.4 var(--pm-font) !important; color: var(--pm-ink) !important; }
+.vp-cards .vp-cards-wipe { border-radius: 12px !important; background: rgba(255,248,235,.92) !important; }
+.vp-cards .vp-cards-manual { color: var(--pm-muted) !important; }
+.vp-cards .vp-card { background: rgba(255,255,255,.94) !important; border: 1px solid var(--pm-line) !important; border-radius: 18px !important; box-shadow: var(--pm-shadow) !important;
+  transition: transform .25s var(--pm-ease), box-shadow .25s var(--pm-ease), border-color .25s !important; }
+.vp-cards .vp-card:is(:hover, :focus-visible) { transform: translateY(-3px); box-shadow: var(--pm-shadow-hover) !important; border-color: color-mix(in srgb, var(--c) 40%, transparent) !important; }
+.vp-cards .vp-card::before { opacity: .35 !important; }
+.vp-cards .vp-card-ico { border-radius: 16px !important; background: linear-gradient(145deg, var(--t), color-mix(in srgb, var(--t) 60%, #fff)) !important;
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--c) 70%, transparent), inset 0 1px 0 rgba(255,255,255,.8); }
+.vp-cards .vp-card-ico svg { width: 26px; height: 26px; }
+.vp-cards .vp-card-arrow { background: color-mix(in srgb, var(--c) 10%, #fff) !important; }
+.vp-cards .vp-card:hover .vp-card-arrow { background: var(--c) !important; color: #fff !important; }
+.vp-cards .vp-card[data-role="reception"]     { --c: #0f8a7d; --t: #dcf3ef; }
+.vp-cards .vp-card[data-role="doctor"]        { --c: #2563eb; --t: #e3ecff; }
+.vp-cards .vp-card[data-role="ward-nurse"]    { --c: #c2410c; --t: #ffeadb; }
+.vp-cards .vp-card[data-role="laboratory"]    { --c: #0e7490; --t: #daf2f7; }
+.vp-cards .vp-card:is([data-role="cashier"], [data-role="billing"]) { --c: #b45309; --t: #fdf0d5; }
+.vp-cards .vp-card[data-role="administrator"] { --c: #24456c; --t: #e7edf5; }
+
+/* 9 Home: greeting, live dashboard, glass tiles over the picture --------------------------------------------------- */
+main[class*="HomePage_homePageBody"] { background: transparent !important; }
+[class*="HomePageGrid_container"] { padding-top: 34px !important; flex-direction: column; align-items: center; }
+a[class*="AppTile_tile"] { background: rgba(255,255,255,.90) !important; -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%);
+  border: 1px solid rgba(255,255,255,.7) !important; border-radius: 24px !important; box-shadow: 0 30px 60px -32px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.7) inset !important;
+  transition: transform .3s var(--pm-ease), box-shadow .3s var(--pm-ease), background .3s !important; }
+a[class*="AppTile_tile"]:is(:hover, :focus-visible) { transform: translateY(-5px) !important; background: #fff !important; box-shadow: 0 40px 70px -32px rgba(0,0,0,.7), 0 1px 0 #fff inset !important; border-color: #fff !important; }
+a[class*="AppTile_tile"]::before { opacity: .45 !important; }
+a[class*="AppTile_tile"] [class*="AppTile_bottom"] > span { border-radius: 20px !important; background: linear-gradient(145deg, var(--t), color-mix(in srgb, var(--t) 55%, #fff)) !important;
+  box-shadow: 0 12px 22px -12px color-mix(in srgb, var(--c) 75%, transparent), inset 0 1px 0 rgba(255,255,255,.85); }
+a[class*="AppTile_tile"] [class*="AppTile_bottom"] > span svg[data-vp-icon] { width: 32px !important; height: 32px !important; }
+a[class*="AppTile_tile"] h2[class*="AppTile_label"] { font: 650 20px/1.25 var(--pm-display) !important; }
+a[class*="AppTile_tile"] [class*="AppTile_bottom"] > svg { transition: transform .25s var(--pm-ease), background .25s, color .25s !important; }
+a[class*="AppTile_tile"]:hover [class*="AppTile_bottom"] > svg { background: var(--c) !important; color: #fff !important; fill: #fff !important; }
+a[data-testid$="registration.new"], a[data-testid$="bahmni.registration"] { --c: #0f8a7d; --t: #dcf3ef; }
+a[data-testid$="clinical"]               { --c: #2563eb; --t: #e3ecff; }
+a[data-testid$="reports"]                { --c: #6d28d9; --t: #ece6fe; }
+a[data-testid$="implementer.interface"]  { --c: #6d28d9; --t: #efe7ff; }
+a[data-testid$="bahmni.lab"]             { --c: #0e7490; --t: #daf2f7; }
+a[data-testid$="admin"]                  { --c: #24456c; --t: #e7edf5; }
+a[data-testid$="document.upload"]        { --c: #c2410c; --t: #ffe8d6; }
+a[data-testid$="appointment.scheduling"] { --c: #be123c; --t: #ffe2e7; }
+a[data-testid$="vipers.billing"]         { --c: #b45309; --t: #fdf0d5; }
+a[data-testid$="adt"]                    { --c: #c2410c; --t: #ffeadb; }
+.vp-welcome { width: 100%; max-width: 1080px; margin: 0 auto 18px; color: #fff; position: relative; z-index: 1; }
+.vp-welcome h1 { margin: 0; font: 600 30px/1.2 var(--pm-display); letter-spacing: -.015em; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
+.vp-welcome p { margin: 6px 0 0; font-size: 15px; color: rgba(231,237,245,.82); }
+.vp-dash { width: 100%; max-width: 1080px; margin: 0 auto 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; position: relative; z-index: 1; }
+.vp-dash .vp-stat { position: relative; overflow: hidden; padding: 16px 18px; border-radius: 18px; color: #fff; text-decoration: none;
+  background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22);
+  -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); box-shadow: 0 20px 40px -26px rgba(0,0,0,.7);
+  transition: transform .25s var(--pm-ease), background .25s; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; }
+.vp-dash a.vp-stat:hover { transform: translateY(-3px); background: linear-gradient(150deg, rgba(255,255,255,.24), rgba(255,255,255,.09)); }
+.vp-dash .vp-stat-num { font: 650 32px/1.05 var(--pm-display); letter-spacing: -.02em; }
+.vp-dash .vp-stat-label { grid-column: 1; font-size: 13px; color: rgba(231,237,245,.88); }
+.vp-dash .vp-stat-ico { grid-row: 1 / span 2; grid-column: 2; width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+  background: rgba(34,168,154,.22); color: #dff7f3; border: 1px solid rgba(92,200,187,.35); }
+.vp-dash .vp-stat-ico svg { width: 24px; height: 24px; }
+.vp-dash .vp-stat.vp-loading .vp-stat-num { color: transparent; border-radius: 8px; width: 64px;
+  background: linear-gradient(90deg, rgba(255,255,255,.12), rgba(255,255,255,.28), rgba(255,255,255,.12)) 0 0 / 200% 100%; animation: pm-shimmer 1.3s linear infinite; }
+@keyframes pm-shimmer { to { background-position: -200% 0; } }
+@media (max-width: 700px) { .vp-welcome h1 { font-size: 23px; } .vp-dash { grid-template-columns: 1fr 1fr; gap: 10px; } .vp-dash .vp-stat { padding: 12px 14px; } .vp-dash .vp-stat-num { font-size: 26px; } .vp-dash .vp-stat-ico { display: none; } }
+
+/* 10 Working surfaces: content floats on the veiled picture --------------------------------------------------------- */
+html.vp-bgfx:not(.vp-billing) :is(main.cds--content, [class*="DashboardContainer_sectionContainer"], body:has(.opd-header-wrapper), body:has(.dashboard .apps), .opd-wrapper, .opd-content-wrapper, [ui-view]) {
+  background: transparent !important; background-color: transparent !important; }
+html:not(.vp-billing) :is([class*="DashboardSection_sectionWrapper"], .section-grid, .dashboard-section, .adt .box, .cds--data-table-container, .cds--tile) {
+  background: var(--pm-surface) !important; border: 1px solid var(--pm-line) !important; border-radius: var(--pm-r-lg) !important; box-shadow: var(--pm-shadow) !important; overflow: hidden; }
+html:not(.vp-billing) li.active-patient { background: var(--pm-surface) !important; border: 1px solid var(--pm-line) !important; border-radius: 16px !important; box-shadow: var(--pm-shadow) !important;
+  transition: transform .25s var(--pm-ease), box-shadow .25s var(--pm-ease) !important; }
+html:not(.vp-billing) li.active-patient:hover { transform: translateY(-3px); box-shadow: var(--pm-shadow-hover) !important; border-color: rgba(36,69,108,.35) !important; }
+html:not(.vp-billing) :is(li.active-patient img, img.smallImages, .patient-image img) { border-radius: 50% !important; background: var(--pm-100); }
+html:not(.vp-billing) .dashboard .apps li > a { background: var(--pm-surface) !important; border: 1px solid var(--pm-line) !important; border-radius: 22px !important; box-shadow: var(--pm-shadow) !important;
+  color: var(--pm-ink) !important; transition: transform .25s var(--pm-ease), box-shadow .25s var(--pm-ease) !important; }
+html:not(.vp-billing) .dashboard .apps li > a:hover { transform: translateY(-4px); box-shadow: var(--pm-shadow-hover) !important; border-color: rgba(36,69,108,.35) !important; }
+.dashboard .apps li > a .vp-old-ico { display: inline-grid; place-items: center; width: 60px; height: 60px; margin: 6px auto 10px; border-radius: 18px; color: var(--nv-700);
+  background: linear-gradient(145deg, var(--nv-100), #fff); box-shadow: 0 12px 22px -12px rgba(26,51,82,.6), inset 0 1px 0 #fff; }
+.dashboard .apps li > a .vp-old-ico svg { width: 30px; height: 30px; }
+
+/* 11 Section titles: white card headers with a slim accent edge (were solid teal bars) ------------------------------ */
+html:not(.vp-billing) .section-title { background: linear-gradient(180deg, #ffffff, #f8fafc) !important; color: var(--pm-ink) !important; border: 0 !important; border-bottom: 1px solid var(--pm-line) !important;
+  box-shadow: inset 3px 0 0 var(--pm-500); border-radius: 0 !important; font-weight: 650 !important; padding: 10px 16px !important; font-size: 15px !important; text-decoration: none !important; }
+html:not(.vp-billing) .section-title :is(a, span, *) { color: var(--pm-ink) !important; text-decoration: none !important; }
+html:not(.vp-billing) .section-title a:hover { color: var(--pm-600) !important; }
+html:not(.vp-billing) .section-title :is(.fa, i) { color: var(--pm-muted) !important; }
+
+/* 12 Tables ----------------------------------------------------------------------------------------------------------- */
+html:not(.vp-billing) :is(table.cds--data-table thead th, .cds--data-table th, table.alt-row th, .reports-wrapper th), html:not(.vp-billing) body:has(.opd-header-wrapper) table th {
+  background: var(--nv-50) !important; color: var(--pm-ink2) !important; font-weight: 600 !important; font-size: 12.5px; letter-spacing: .02em; border-color: var(--pm-line) !important; }
+html:not(.vp-billing) .cds--data-table tbody tr:hover td, html:not(.vp-billing) body:has(.opd-header-wrapper) table tbody tr:hover td { background: var(--nv-50) !important; }
+html:not(.vp-billing) body:has(.opd-header-wrapper) table { border-collapse: separate !important; border-spacing: 0; background: rgba(255,255,255,.94); border-radius: var(--pm-r) !important; overflow: hidden; box-shadow: var(--pm-shadow); }
+html:not(.vp-billing) body:has(.opd-header-wrapper) table td { border-color: var(--pm-line) !important; }
+
+/* 13 Buttons, fields, tabs -------------------------------------------------------------------------------------------- */
+html:not(.vp-billing) .cds--btn { border-radius: 12px !important; transition: transform .2s var(--pm-ease), box-shadow .2s, background-color .2s !important; }
+html:not(.vp-billing) :is(.cds--btn--primary, .bx--btn--primary):not(:disabled):not(.cds--btn--disabled) { background: var(--pm-action) !important; border-color: transparent !important; box-shadow: var(--pm-action-shadow) !important; }
+html:not(.vp-billing) :is(.cds--btn--primary, .bx--btn--primary):not(:disabled):hover { transform: translateY(-1px); background: linear-gradient(180deg, var(--pm-600), var(--pm-700)) !important; }
+html:not(.vp-billing) .cds--btn--primary:is(.cds--btn--disabled, :disabled) { background: var(--pm-100) !important; color: var(--pm-600) !important; border-color: transparent !important; box-shadow: none !important; }
+html:not(.vp-billing) :is(button.confirm, input.confirm, a.confirm, .button.confirm, button.admit_btn:not(.vp-secondary)) {
+  background: var(--pm-action) !important; background-image: var(--pm-action) !important; border: 0 !important; color: #fff !important; border-radius: 12px !important; text-shadow: none !important;
+  box-shadow: var(--pm-action-shadow) !important; font-weight: 600 !important; transition: transform .2s var(--pm-ease) !important; }
+html:not(.vp-billing) :is(button.confirm, a.confirm, button.admit_btn:not(.vp-secondary)):hover { transform: translateY(-1px); }
+html:not(.vp-billing) :is(.cds--text-input, .cds--search-input, .cds--select-input, .cds--list-box, .cds--date-picker__input, .cds--text-area) {
+  background: rgba(255,255,255,.96) !important; border-radius: 10px !important; border-bottom-color: var(--pm-line2) !important; }
+html:not(.vp-billing) :is(.cds--text-input, .cds--search-input, .cds--text-area):focus { outline: 2px solid var(--pm-400) !important; outline-offset: -2px; }
+html:not(.vp-billing) body:has(.opd-header-wrapper) :is(select, textarea, input[type=text], input[type=search], input[type=number]) {
+  border: 1px solid var(--pm-line2) !important; border-radius: 10px !important; background: rgba(255,255,255,.97) !important; transition: border-color .2s, box-shadow .2s; }
+html:not(.vp-billing) body:has(.opd-header-wrapper) :is(input, select, textarea):focus { border-color: var(--pm-400) !important; box-shadow: 0 0 0 4px rgba(34,168,154,.18) !important; outline: none !important; }
+html:not(.vp-billing) .tab-item > a { background: rgba(255,255,255,.75) !important; color: var(--pm-ink2) !important; border: 1px solid var(--pm-line) !important; border-bottom: 0 !important; border-radius: 12px 12px 0 0 !important; font-weight: 600; }
+html:not(.vp-billing) .tab-item > a:hover { background: #fff !important; }
+html:not(.vp-billing) :is(.tab-item.tab-selected > a, .tab-item.active > a, .tab-item > a.active) { background: var(--nv-800) !important; color: #fff !important; border-color: var(--nv-800) !important; }
+html:not(.vp-billing) .cds--tabs__nav-item--selected { box-shadow: inset 0 -3px 0 var(--nv-700) !important; color: var(--nv-800) !important; font-weight: 600 !important; }
+html:not(.vp-billing) :is(.cds--side-nav__navigation, .cds--side-nav) { background: rgba(255,255,255,.90) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+
+/* 14 Registration search (2.0): a proper search panel ----------------------------------------------------------------- */
+#search-patient-tile { border-radius: 22px !important; padding: 26px !important; background: var(--pm-surface) !important; box-shadow: var(--pm-shadow) !important; border: 1px solid var(--pm-line) !important; }
+#search-patient-tile .cds--search-input { height: 48px !important; border-radius: 12px !important; background: #fff !important; border: 1px solid var(--pm-line2) !important; font-size: 15px !important; padding-left: 44px !important; }
+#search-patient-tile .cds--search-magnifier { left: 14px !important; }
+#search-patient-tile .cds--btn { height: 48px; min-height: 48px; border-radius: 12px !important; margin-left: 8px; }
+#search-patient-tile .cds--list-box { border-radius: 12px !important; height: 48px; }
+#search-patient-tile [class*="orDivider"] { color: var(--pm-muted); font-weight: 600; }
+
+/* 15 Lab Entry (Carbon v10 app) and Reports -------------------------------------------------------------------------- */
+html.vp-bgfx :is(.bx--content, html.vp-page-lab-queue main, #omrs-main-content, [class*="omrs-main-content"]) { background: transparent !important; }
+:is(.bx--data-table-container, .bx--tile) { background: var(--pm-surface) !important; border-radius: var(--pm-r-lg) !important; box-shadow: var(--pm-shadow) !important; border: 1px solid var(--pm-line) !important; overflow: hidden; }
+.bx--btn { border-radius: 12px !important; }
+html:is(.vp-page-lab-queue, .vp-page-lab-results) main img.vipers-logo-img { max-width: 240px !important; height: auto !important; filter: drop-shadow(0 10px 22px rgba(12,26,44,.25)); }
+html.vp-page-lab-queue main :is(h1, h2, h3) { color: var(--pm-ink) !important; }
+html.vp-page-lab-queue main p { color: var(--pm-muted) !important; font-style: normal !important; }
+html:is(.vp-page-lab-queue, .vp-page-lab-results) main table { background: var(--pm-surface) !important; border-radius: 16px !important; overflow: hidden; box-shadow: var(--pm-shadow) !important;
+  border-collapse: separate !important; border-spacing: 0; min-width: 420px; }
+html.vp-page-lab-queue main :is(th, td) { padding: 12px 18px !important; border-color: var(--pm-line) !important; }
+html.vp-page-lab-queue main th { background: var(--nv-50) !important; color: var(--pm-ink2) !important; }
+html.vp-page-lab-queue main td a { color: var(--pm-700) !important; text-decoration: none !important; font-weight: 600; }
+html.vp-page-lab-queue main tr:hover td { background: var(--nv-50) !important; }
+
+/* 16 Appointments: segmented tabs, one bright action, tidy filters, one toolbar, a real surface, a visible action bar */
+html.vp-page-appointments .appointment-container { background: transparent !important; }
+html.vp-page-appointments :is(nav, .app-tabs, [class*="tabs-container"]) { border: 0 !important; }
+html.vp-page-appointments :is(nav, nav ul) { display: flex; gap: 6px; align-items: center; }
+html.vp-page-appointments nav a { border: 0 !important; border-radius: 999px !important; padding: 8px 16px !important; background: rgba(255,255,255,.7) !important; color: var(--pm-ink2) !important;
+  font-weight: 600 !important; font-size: 13.5px !important; box-shadow: inset 0 0 0 1px var(--pm-line); transition: background .2s, color .2s; text-decoration: none !important; }
+html.vp-page-appointments nav a:hover { background: #fff !important; }
+html.vp-page-appointments nav :is(a.active, li.active > a, a[class*="active"]) { background: var(--nv-800) !important; color: #fff !important; box-shadow: 0 8px 18px -10px rgba(8,18,31,.8) !important; }
+/* (Bahmni places this button absolutely in the top bar: its position is left alone; the search box makes room) */
+html.vp-page-appointments a.add-app-btn { display: inline-flex !important; align-items: center; gap: 8px; height: 42px; padding: 0 18px 0 14px !important; z-index: 3;
+  border-radius: 12px !important; border: 0 !important; background: var(--pm-action) !important; color: #fff !important; font-weight: 650 !important; font-size: 14px !important;
+  text-decoration: none !important; text-shadow: none !important; box-shadow: 0 12px 24px -12px rgba(15,138,125,.95) !important; transition: transform .2s var(--pm-ease); }
+html.vp-page-appointments a.add-app-btn::before { content: "+"; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: rgba(255,255,255,.22); font-size: 17px; line-height: 1; font-weight: 600; }
+html.vp-page-appointments a.add-app-btn:hover { transform: translateY(-1px); }
+html.vp-page-appointments :is(input[type=search], .app-search input, input[placeholder*="Patient Name"]) { height: 42px !important; border-radius: 12px !important; padding: 0 14px !important; box-sizing: border-box; }
+html.vp-page-appointments p.app-patient-search { right: 246px !important; }
+html.vp-page-appointments :is(.common-filter-wrapper, section.add-app-wrapper) { background: rgba(255,255,255,.94) !important; border-right: 1px solid var(--pm-line) !important; box-shadow: 12px 0 30px -26px rgba(12,26,44,.5); }
+html.vp-page-appointments .appointment-filter { padding: 14px 14px 10px !important; }
+html.vp-page-appointments .appointment-filter :is(label, .appointment-filter-items > label) { font-weight: 650 !important; color: var(--pm-ink) !important; font-size: 13px !important; }
+html.vp-page-appointments .appointment-filter input[type=text] { height: 38px !important; border-radius: 10px !important; }
+html.vp-page-appointments ul.ivh-treeview { padding-left: 0 !important; margin: 6px 0 !important; }
+html.vp-page-appointments ul.ivh-treeview ul.ivh-treeview { padding-left: 22px !important; margin: 2px 0 !important; }
+html.vp-page-appointments li.ivh-treeview-node { padding: 2px 0; }
+/* each row is <div>: toggle | checkbox | label | <div> with the child list -> a grid, the child list on its own full row */
+html.vp-page-appointments li.ivh-treeview-node > div { display: grid !important; grid-template-columns: 16px 26px minmax(0, 1fr); align-items: center; column-gap: 2px; }
+html.vp-page-appointments li.ivh-treeview-node > div > div { grid-column: 1 / -1; }
+html.vp-page-appointments .ivh-treeview-twistie { display: inline-block; vertical-align: middle; width: 16px; text-align: center; font-size: 0 !important; color: transparent !important; }
+html.vp-page-appointments :is(.ivh-treeview-twistie-expanded, .ivh-treeview-twistie-collapsed)::before { font-size: 13px; color: var(--pm-muted); display: inline-block; }
+html.vp-page-appointments .ivh-treeview-node-expanded > div .ivh-treeview-twistie-expanded::before { content: "\25BE"; }
+html.vp-page-appointments .ivh-treeview-node-collapsed > div .ivh-treeview-twistie-collapsed::before { content: "\25B8"; }
+html.vp-page-appointments :is(.ivh-treeview, .appointment-filter) input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin: 0 8px 0 2px !important; accent-color: var(--pm-500); }
+html.vp-page-appointments .ivh-treeview-node-label { font-size: 13.5px; color: var(--pm-ink); line-height: 1.3; padding: 4px 0; }
+html.vp-page-appointments p.app-date-nav { display: inline-flex !important; align-items: center; gap: 8px; }
+html.vp-page-appointments :is(p.app-date-nav button, .app-today-btn, .app-view-prev) { height: 36px; min-width: 36px; padding: 0 14px !important; border-radius: 10px !important;
+  background: rgba(255,255,255,.95) !important; border: 1px solid var(--pm-line) !important; color: var(--pm-ink) !important; font-weight: 600 !important; box-shadow: 0 6px 14px -10px rgba(12,26,44,.5) !important; }
+html.vp-page-appointments p.app-date-nav button:hover { background: #fff !important; }
+html.vp-page-appointments p.app-date-nav input { height: 36px !important; border-radius: 10px !important; border: 1px solid var(--pm-line2) !important; }
+html.vp-page-appointments p.view-toggle-wrapper { display: inline-flex !important; align-items: center; gap: 8px; }
+html.vp-page-appointments p.view-toggle-wrapper a:not(.add-app-btn) { padding: 8px 14px !important; border-radius: 10px !important; background: rgba(255,255,255,.8) !important; color: var(--pm-ink2) !important;
+  border: 1px solid var(--pm-line) !important; font-weight: 600 !important; text-decoration: none !important; box-shadow: none !important; }
+html.vp-page-appointments p.view-toggle-wrapper a.active:not(.add-app-btn) { background: var(--nv-800) !important; color: #fff !important; border-color: var(--nv-800) !important; }
+html.vp-page-appointments .appointment-content-container { background: rgba(255,255,255,.90) !important; border-radius: 20px; margin: 10px 14px 90px !important; padding: 14px 16px !important;
+  box-shadow: var(--pm-shadow); border: 1px solid var(--pm-line); min-height: 60vh; }
+html.vp-page-appointments :is(p.no-app-avab-list-view, p.calendar-no-appointment) { margin: 48px auto 0 !important; max-width: 420px; text-align: center; color: var(--pm-ink) !important; font-weight: 600; font-size: 16px; }
+html.vp-page-appointments p.calendar-no-appointment { background: rgba(255,255,255,.96) !important; padding: 18px 20px !important; border-radius: 16px; box-shadow: var(--pm-shadow); }
+html.vp-page-appointments :is(p.no-app-avab-list-view, p.calendar-no-appointment)::before { content: ""; display: block; width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 20px;
+  background: var(--nv-50) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2324456c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3.2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") center / 30px no-repeat; }
+html.vp-page-appointments :is(p.no-app-avab-list-view, p.calendar-no-appointment)::after { content: "Pick another date, or use + Add new appointment to book a patient."; display: block; margin-top: 6px; font-weight: 400; font-size: 13.5px; color: var(--pm-muted); }
+html.vp-page-appointments table { background: #fff; border-radius: 14px; overflow: hidden; }
+html.vp-page-appointments table th { background: var(--nv-50) !important; color: var(--pm-ink2) !important; font-weight: 600 !important; }
+html.vp-page-appointments fieldset.appointment-action-btn-container { position: fixed !important; bottom: 16px !important; left: 330px !important; right: 240px !important; z-index: 6;
+  width: auto; max-width: none; margin: 0 !important; justify-content: flex-end; display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 8px 10px 8px 14px !important; border-radius: 16px !important; background: rgba(255,255,255,.96) !important; border: 1px solid var(--pm-line) !important; box-shadow: var(--pm-shadow-hover) !important; }
+html.vp-page-appointments fieldset.appointment-action-btn-container::before { content: "Selected appointment:"; font-size: 12.5px; font-weight: 600; color: var(--pm-muted); margin-right: 4px; }
+html.vp-page-appointments fieldset.appointment-action-btn-container.disabled::before { content: "Select an appointment in the list to"; }
+html.vp-page-appointments fieldset.appointment-action-btn-container button { height: 34px; padding: 0 12px !important; margin: 0 !important; border-radius: 10px !important; border: 1px solid var(--pm-line2) !important;
+  background: #fff !important; color: var(--pm-ink) !important; font-weight: 600 !important; font-size: 13px !important; box-shadow: none !important; }
+html.vp-page-appointments fieldset.appointment-action-btn-container:not(.disabled) button:hover { background: var(--nv-50) !important; }
+html.vp-page-appointments fieldset.appointment-action-btn-container.disabled button { opacity: .55; }
+@media (max-width: 900px) { html.vp-page-appointments fieldset.appointment-action-btn-container { left: 10px !important; right: 10px !important; bottom: 64px !important; } }
+
+/* 17 Billing (Crater, Tailwind) ---------------------------------------------------------------------------------------- */
+html.vp-billing.vp-bgfx :is(.bg-gray-50, .bg-gray-100, main, #app > div) { background-color: transparent !important; }
+html.vp-billing :is(.bg-white.rounded-md, .bg-white.shadow, .bg-white.rounded, .bg-white.rounded-lg) {
+  background: var(--pm-surface) !important; border-radius: var(--pm-r-lg) !important; box-shadow: var(--pm-shadow) !important; border: 1px solid var(--pm-line) !important; }
+html.vp-billing :is(button.bg-primary-500, .bg-primary-500) { background-image: linear-gradient(180deg, rgb(15,138,125), rgb(11,113,102)) !important; }
+html.vp-billing.vp-page-billing-login :is(.min-h-screen, .bg-white) { background: transparent !important; }
+
+/* 18 VIPERS controls: glass, navy, consistent ----------------------------------------------------------------------- */
+#vipers-root .vp-fab { background: rgba(255,255,255,.92); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-color: rgba(255,255,255,.7);
+  box-shadow: 0 10px 26px -14px rgba(8,18,31,.7); transition: transform .2s var(--pm-ease), box-shadow .2s; }
+#vipers-root .vp-fab:hover { transform: translateY(-2px); filter: none; }
+#vipers-root .vp-help-btn { color: var(--nv-800); }
+#vipers-root .vp-ai-btn { background: linear-gradient(135deg, var(--nv-700), var(--nv-900)) !important; border-color: transparent; box-shadow: 0 14px 30px -14px rgba(8,18,31,.9), inset 0 0 0 1px rgba(255,255,255,.08) !important; }
+#vipers-root .vp-ai-btn svg { color: var(--pm-300); }
+#vipers-root .vp-badge { background: rgba(255,255,255,.90); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-color: rgba(255,255,255,.7); box-shadow: 0 10px 26px -16px rgba(8,18,31,.7); }
+#vipers-root .vp-topswitch { background: rgba(255,255,255,.12); }
+#vipers-root .vp-overlay { background: rgba(8,18,31,.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#vipers-root .vp-tour { border-radius: 22px; box-shadow: 0 40px 90px -30px rgba(0,0,0,.6); animation: pm-rise .35s var(--pm-ease) both; }
+#vipers-root .vp-panel { border-radius: 22px; border: 1px solid rgba(19,41,61,.10); background: rgba(255,255,255,.96); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  box-shadow: 0 40px 90px -34px rgba(8,18,31,.6), 0 2px 6px rgba(8,18,31,.06); animation: pm-rise .3s var(--pm-ease) both; }
+#vipers-root .vp-panel > header { background: linear-gradient(135deg, var(--nv-900), var(--nv-700)); border-bottom: 0; }
+#vipers-root .vp-panel > header :is(h2, .vp-x) { color: #fff !important; }
+#vipers-root .vp-panel > header .vp-x:hover { background: rgba(255,255,255,.12); }
+#vipers-root .vp-help.vp-panel { width: 380px; }
+#vipers-root .vp-help .vp-tip { background: var(--nv-50); color: var(--pm-ink); border: 1px solid var(--pm-line); border-radius: 12px; }
+#vipers-root .vp-toast { border-radius: 16px; border-left-color: var(--pm-500); box-shadow: 0 24px 50px -24px rgba(8,18,31,.55); }
+#vipers-root .vp-toast strong { color: var(--nv-700); }
+#vipers-root :is(.vp-toast-actions button:first-child, .vp-primary) { background: var(--nv-800); border-radius: 10px; }
+
+/* reset dialog: where to start again from (two restore points on the shared demo) */
+#vipers-root .vp-start { border: 0; margin: 4px 0 10px; padding: 0; display: grid; gap: 8px; }
+#vipers-root .vp-start legend { font-weight: 650; font-size: 13px; color: var(--pm-ink); margin-bottom: 6px; padding: 0; }
+#vipers-root .vp-start-opt { display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--pm-line2); background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+#vipers-root .vp-start-opt:has(input:checked) { border-color: var(--pm-500); box-shadow: 0 0 0 3px rgba(15,138,125,.14); }
+#vipers-root .vp-start-opt input { margin: 3px 0 0; accent-color: var(--pm-500); }
+#vipers-root .vp-start-opt strong { display: block; font-size: 13.5px; color: var(--pm-ink); }
+#vipers-root .vp-start-opt small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--pm-muted); margin-top: 2px; }
+
+/* 19 Ask Vipers AI ---------------------------------------------------------------------------------------------------- */
+#vipers-root .vp-ai.vp-panel { width: 400px; max-height: min(620px, calc(100vh - 90px - var(--vp-lift, 0px))); border-radius: 24px; }
+#vipers-root .vp-ai header { padding: 16px 16px 14px 18px; }
+#vipers-root .vp-ai-id { display: flex; align-items: center; gap: 12px; }
+#vipers-root .vp-ai-orb { width: 40px; height: 40px; border-radius: 14px; display: grid; place-items: center; color: #fff; flex: none;
+  background: radial-gradient(circle at 30% 25%, var(--pm-300), var(--pm-500) 55%, #0b5f58); box-shadow: 0 8px 20px -8px rgba(34,168,154,.9), inset 0 1px 0 rgba(255,255,255,.35); }
+#vipers-root .vp-ai-orb svg { width: 20px; height: 20px; }
+#vipers-root .vp-ai header h2 { font: 700 16px/1.2 var(--pm-display) !important; margin: 0; }
+#vipers-root .vp-ai-sub { margin: 2px 0 0; font-size: 12.5px; color: rgba(231,237,245,.75); }
+#vipers-root .vp-ai .vp-x { color: rgba(255,255,255,.8); border-radius: 10px; width: 34px; height: 34px; }
+#vipers-root .vp-ai .vp-log { position: relative; padding: 16px 16px 8px; gap: 10px; background: linear-gradient(180deg, var(--nv-50), #fff 120px); }
+#vipers-root .vp-ai .vp-msg { font-size: 14px; line-height: 1.5; padding: 10px 13px; border-radius: 16px; max-width: 86%; animation: pm-rise .25s var(--pm-ease) both; }
+#vipers-root .vp-ai .vp-bot { background: #fff; color: var(--pm-ink); border: 1px solid var(--pm-line); border-top-left-radius: 6px; box-shadow: 0 6px 16px -12px rgba(12,26,44,.4); }
+#vipers-root .vp-ai .vp-me { background: linear-gradient(135deg, var(--nv-700), var(--nv-900)); color: #fff; border-top-right-radius: 6px; }
+#vipers-root .vp-ai .vp-src { color: var(--pm-500); font-weight: 600; font-size: 11px; letter-spacing: .02em; }
+#vipers-root .vp-ai .vp-wait { display: inline-flex; gap: 5px; align-items: center; padding: 13px 14px; }
+#vipers-root .vp-ai .vp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pm-400); animation: pm-dot 1.1s infinite ease-in-out both; }
+#vipers-root .vp-ai .vp-dot:nth-child(2) { animation-delay: .15s; }
+#vipers-root .vp-ai .vp-dot:nth-child(3) { animation-delay: .3s; }
+@keyframes pm-dot { 0%, 80%, 100% { transform: scale(.55); opacity: .45; } 40% { transform: scale(1); opacity: 1; } }
+/* suggestions: one line that scrolls sideways, so answers keep the room */
+#vipers-root .vp-ai .vp-suggest { padding: 6px 16px 12px; gap: 7px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+#vipers-root .vp-ai .vp-suggest::-webkit-scrollbar { display: none; }
+#vipers-root .vp-ai .vp-chip { flex: none; white-space: nowrap; }
+#vipers-root .vp-ai .vp-chip { background: #fff; color: var(--nv-700); border: 1px solid rgba(36,69,108,.20); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 500;
+  transition: background .2s, border-color .2s, transform .2s var(--pm-ease); }
+#vipers-root .vp-ai .vp-chip:hover { background: var(--nv-50); border-color: rgba(36,69,108,.4); transform: translateY(-1px); }
+#vipers-root .vp-ai .vp-chip-explain { background: var(--pm-action) !important; border-color: transparent !important; color: #fff !important; font-weight: 600; }
+#vipers-root .vp-ai .vp-ask { margin: 0 14px 6px; padding: 5px 5px 5px 14px; border: 1px solid var(--pm-line2); border-radius: 16px; background: #fff; align-items: center; transition: border-color .2s, box-shadow .2s; }
+#vipers-root .vp-ai .vp-ask:focus-within { border-color: var(--pm-400); box-shadow: 0 0 0 4px rgba(34,168,154,.16); }
+#vipers-root .vp-ai .vp-ask input { border: 0 !important; outline: none !important; padding: 8px 0; font-size: 14px; background: transparent; box-shadow: none !important; }
+#vipers-root .vp-ai .vp-send { flex: none; width: 40px; height: 40px; border: 0; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: var(--pm-action); box-shadow: 0 8px 18px -10px rgba(15,138,125,.9); transition: transform .2s var(--pm-ease); }
+#vipers-root .vp-ai .vp-send:hover { transform: translateY(-1px); }
+#vipers-root .vp-ai .vp-fine { padding: 4px 18px 14px; font-size: 11.5px; color: var(--pm-muted); }
+@media (max-width: 640px) { #vipers-root .vp-ai.vp-panel { width: auto; } }
+
+/* 20 Night mode + scrollbars --------------------------------------------------------------------------------------------
+   Night mode inverts the page (html.vp-dark in the base rules), which darkens every module's light screens at once.
+   Anything designed dark or coloured is flipped back so it keeps its designed look: the picture (with a dark veil on
+   working screens), navy bars, navy and teal buttons, the AI header, and the welcome text and dashboard on Home. */
+html.vp-dark #vp-bg { filter: invert(1) hue-rotate(180deg); }
+/* a frosted backdrop on an element that is flipped back would be flipped too (light pill): no blur at night */
+html.vp-dark #vipers-root .vp-topswitch { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.vp-dark #vp-bg :is(video, img) { filter: none !important; }
+html.vp-dark:not([data-vp-scene="welcome"]) #vp-bg .vp-frame > * { filter: blur(1.5px) brightness(.8) !important; }
+html.vp-dark:not([data-vp-scene="welcome"]) #vp-bg .vp-bg-tint { background: linear-gradient(180deg, rgba(8,18,31,.86), rgba(8,18,31,.92)) !important; }
+html.vp-dark :is(.cds--header, .opd-header-wrapper, .bx--header, .reg-header, .vp-billing header.fixed,
+  .tab-item.tab-selected > a, .tab-item.active > a, .vp-page-appointments nav a.active, p.view-toggle-wrapper a.active,
+  .vp-welcome, .vp-dash, #vipers-root .vp-ai-btn, #vipers-root .vp-topswitch, #vipers-root .vp-panel > header, #vipers-root .vp-me,
+  #vipers-root .vp-send, #vipers-root .vp-chip-explain, #vipers-root .vp-primary, #vipers-root .vp-toast-actions button:first-child) { filter: invert(1) hue-rotate(180deg); }
+/* coloured buttons on light surfaces (not those inside a bar that is already flipped back, which would flip twice) */
+html.vp-dark :is(.cds--btn--primary:not(:disabled), .bx--btn--primary:not(:disabled), button.confirm, a.confirm, a.add-app-btn, a.btn--success, button.btn--success, a.quick-links):not(:is(.cds--header, .opd-header-wrapper, .bx--header, .reg-header) *) {
+  filter: invert(1) hue-rotate(180deg); }
+html.vp-dark :is(img.vipers-logo-img, .clint-logo-wrapper img, #vp-brand img, .cds--header img, .opd-header-wrapper img) { filter: none; }
+html.vp-dark :is(.vp-welcome, .vp-dash) img { filter: none; }
+html:not(.vp-billing) ::-webkit-scrollbar { width: 11px; height: 11px; }
+html:not(.vp-billing) ::-webkit-scrollbar-thumb { background: rgba(19,41,61,.22); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+html:not(.vp-billing) ::-webkit-scrollbar-thumb:hover { background-color: rgba(19,41,61,.35); }
+html:not(.vp-billing) ::-webkit-scrollbar-track { background: transparent; }

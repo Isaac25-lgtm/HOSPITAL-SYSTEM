@@ -50,6 +50,9 @@ UPDATE company_settings SET value='13' WHERE \`option\`='currency' AND value='$O
 COMMIT;
 SQL
   (cd /opt/vipers/bahmni-docker/bahmni-lite && vipers dc start crater-php crater-atomfeed >/dev/null 2>&1)
+  # crater-php came back on a new container IP: nginx keeps the old one (502 for every API call) until it restarts
+  docker restart bahmni-lite-crater-nginx-1 >/dev/null
+  for i in $(seq 1 30); do c=$(curl -sk -o /dev/null -w '%{http_code}' "$CR/ping"); [ "$c" != 502 ] && [ "$c" != 000 ] && break; sleep 5; done
   [ "$(M "select code from currencies where id=13")" = "UGX" ] || { echo "currency swap did not apply"; exit 1; }
   echo "currency rows swapped: id 13 is now UGX"
 fi

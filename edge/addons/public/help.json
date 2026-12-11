@@ -292,6 +292,23 @@
         "How do I discharge a patient?",
         "How do I move a patient to another ward?"
       ]
+    },
+    "biostatistics": {
+      "title": "Biostatistics",
+      "tip": "Hospital-wide clinical and operational analysis. Choose Daily, Weekly, Monthly or Quarterly at the top; every section has a written Analysis, charts with a Table button, and 'How to read this section'.",
+      "steps": [
+        "Pick the period at the top right: Daily (last 30 days), Weekly (26 weeks), Monthly (12 months) or Quarterly (8 quarters).",
+        "Overview compares the last complete period with the one before it; the period still in progress is shown faded and is never used for comparisons.",
+        "Jump to a section with the chips under the title: Patient flow, Age and sex, Diagnoses, Malaria, Laboratory, Vital signs, Wards, Appointments, Prescribing and Billing.",
+        "Hover over a bar or point for exact numbers, or click Table under a chart to see every figure.",
+        "'Statistically clear' means p < 0.05; shaded bands are 95% confidence intervals. Methods and definitions are at the end of the page.",
+        "Ask Vipers AI can explain any figure on this page, for example: What does the confidence interval mean?"
+      ],
+      "examples": [
+        "What does test positivity mean?",
+        "How is bed occupancy calculated?",
+        "What does statistically clear mean?"
+      ]
     }
   },
   "faq": [
@@ -570,6 +587,109 @@
         "adt"
       ],
       "a": "In-Patient > Admitted: open the patient, choose Patient Movement > Transfer Patient, click Transfer, then pick the new ward and a free bed and click Assign."
+    },
+    {
+      "q": "How do I open Biostatistics?",
+      "k": "biostatistics statistics analysis open tile dashboard numbers",
+      "pages": [
+        "home",
+        "biostatistics"
+      ],
+      "a": "Home > Biostatistics tile (doctors and administrators). It opens hospital-wide analysis with daily, weekly, monthly and quarterly views."
+    },
+    {
+      "q": "Who can see Biostatistics?",
+      "k": "biostatistics access privilege role permission see",
+      "pages": [
+        "biostatistics",
+        "admin",
+        "home"
+      ],
+      "a": "Signed-in staff whose role has the privilege app:vipers-biostatistics: the Doctor and Administrator roles have it. An administrator can add it to another role under Admin > Roles. The page shows hospital totals only, never patient details."
+    },
+    {
+      "q": "What does malaria test positivity mean?",
+      "k": "malaria positivity positive test rate tpr",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "Test positivity is the share of malaria tests (RDT or smear) that were positive. It reflects malaria among people tested because malaria was suspected, not how common malaria is in the community. Inconclusive results are left out."
+    },
+    {
+      "q": "What does the 95% confidence interval mean?",
+      "k": "confidence interval ci band shaded 95 wilson uncertainty",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "The 95% confidence interval (the shaded band) shows the range the true rate is likely to lie in, given how many tests or appointments it is based on. Few tests give a wide band, so small changes then mean little. VIPERS uses the Wilson method."
+    },
+    {
+      "q": "What does statistically clear mean?",
+      "k": "statistically clear significant significance p value p-value change normal variation",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "A change is called statistically clear when p < 0.05: a difference that large would be unusual if nothing had really changed. 'Within normal variation' means it could easily be chance. A clear change is not automatically important in practice."
+    },
+    {
+      "q": "How are trends calculated?",
+      "k": "trend rising falling slope line dotted least squares",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "A least-squares line is fitted across the complete periods on screen. The trend is called rising or falling only when its slope is statistically clear (p < 0.05); otherwise the analysis says there is no clear trend. The dotted line on Patient flow shows it."
+    },
+    {
+      "q": "Why is the last period faded?",
+      "k": "faded period in progress partial current week month",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "The period that includes today is still in progress, so it is drawn faded and is not used in comparisons or trends. Comparisons use the last complete period and the one before it."
+    },
+    {
+      "q": "How is bed occupancy calculated?",
+      "k": "bed occupancy ward percentage beds days 85",
+      "pages": [
+        "biostatistics",
+        "adt"
+      ],
+      "a": "Occupancy = bed-days used / (number of beds x days in the period), from the hours each bed was assigned to a patient. Above about 85% it becomes hard to find a bed for new admissions."
+    },
+    {
+      "q": "What is lab turnaround time?",
+      "k": "lab turnaround tat time result order median hours",
+      "pages": [
+        "biostatistics",
+        "lab-queue",
+        "lab-results"
+      ],
+      "a": "The time from the doctor placing a lab order to the result being recorded. Biostatistics shows the median and the middle half of tests (25th to 75th centile), which are not distorted by one sample left overnight."
+    },
+    {
+      "q": "How is appointment attendance calculated?",
+      "k": "appointment attendance missed kept rate show",
+      "pages": [
+        "biostatistics",
+        "appointments"
+      ],
+      "a": "Attendance = appointments checked in or completed / appointments whose time has passed and that were not cancelled."
+    },
+    {
+      "q": "How often is Biostatistics updated?",
+      "k": "biostatistics update refresh data how often current latest",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "The figures are recalculated every 10 minutes from the clinical record and Billing; the time is shown at the top of the page as 'Data to ...'."
+    },
+    {
+      "q": "Why do counts compare daily rates?",
+      "k": "daily rate compare month length days different counts",
+      "pages": [
+        "biostatistics"
+      ],
+      "a": "Months and quarters have different numbers of days, so counts are compared per day (an exact test on the two daily rates). A 31-day month is not counted as busier just for its extra day."
     }
   ]
 }

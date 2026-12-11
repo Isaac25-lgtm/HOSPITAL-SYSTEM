@@ -14,7 +14,7 @@ R "Only Caddy publishes ports to the internet" $([ -z "$pub" ]; echo $?) "${pub:
 perm=$(stat -c '%a %U' /opt/vipers/secrets /opt/vipers/secrets/* | sort -u | tr '\n' ';')
 [[ "$(stat -c '%a %U' /opt/vipers/secrets)" = "700 root" ]]; R "Secrets directory private and root-owned" $?
 R "Secrets directory/files root-only" $(stat -c '%a' /opt/vipers/secrets/* | grep -qv '^600$'; [ $? -ne 0 ]; echo $?) "$perm"
-K=$(gcloud secrets versions access latest --secret=deepseek-api-key --project=vipers-hospital-demo 2>/dev/null)
+K=$(gcloud secrets versions access latest --secret=deepseek-api-key --project="$(curl -fsS -m 5 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/project-id)" 2>/dev/null)
 if grep -q '^AI_ENABLED=true$' /opt/vipers/edge/edge.env; then [ -n "$K" ]; R "AI secret available for log audit" $?; fi
 source /opt/vipers/secrets/vipers.env
 leak=0

@@ -26,6 +26,36 @@ done
 FREE=$(df -Pm $B | awk 'NR==2{print $4}')
 [ "$FREE" -gt $(( LAST * 2 > 2000 ? LAST * 2 : 2000 )) ] || { echo "ABORT: only ${FREE} MB free"; exit 1; }
 chmod 700 "$W"
+# One recoverable moment: every application container that writes clinical, billing, sync or document data is paused
+# (frozen, not stopped) while the three databases and the document volumes are captured, so a visit, its bill, the
+# sync position and an upload can never come from different moments. The databases stay up for the dumps; requests
+# made meanwhile simply wait (well under a minute). The containers are always resumed, also when a step fails.
+WRITERS="openmrs crater-php crater-atomfeed patient-documents"
+PAUSED=""
+# resume every paused container and require Docker to report it RUNNING again. Anything else - still paused, stopped,
+# restarting, or a state Docker cannot report - keeps the container on the list (retried, then reported) and fails the
+# backup: a backup is never published unless staff can work again (Codex review 2026-12-11, and its recheck)
+resume() {
+  local c left="" try state
+  for c in $PAUSED; do
+    for try in 1 2 3; do
+      docker unpause "$c" >/dev/null 2>&1
+      state=$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null) || state=unknown
+      [ "$state" = running ] && break
+      sleep 2
+    done
+    [ "$state" = running ] || left="$left $c(${state:-unknown})"
+  done
+  PAUSED=$(echo "$left" | sed 's/([^)]*)//g')
+  [ -z "$left" ] || { echo "BACKUP FAILED: not running after 3 attempts:$left - check with: docker ps -a" >&2; return 1; }
+}
+trap 'resume || exit 1' EXIT
+trap 'resume; echo "backup incomplete: $W" >&2' ERR
+for s in $WRITERS; do
+  c=bahmni-lite-$s-1
+  [ "$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null)" = running ] || continue
+  docker pause "$c" >/dev/null; PAUSED="$PAUSED $c"
+done
 dump() { docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" "$1" mysqldump -uroot --single-transaction --routines --triggers "$2" | gzip > "$W/$2.sql.gz"; }
 dump bahmni-lite-openmrsdb-1 openmrs
 docker exec -e MYSQL_PWD="$CRATER_DB_PASSWORD" bahmni-lite-craterdb-1 mysqldump -ucrater --single-transaction --no-tablespaces crater | gzip > "$W/crater.sql.gz"
@@ -34,6 +64,8 @@ docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" bahmni-lite-crater-atomfeed-db-1
 VOLS="bahmni-document-images bahmni-patient-images bahmni-lab-results bahmni-uploaded-files crater-app-data bahmni-clinical-forms"
 for v in bahmni-forms; do docker volume inspect bahmni-lite_$v >/dev/null 2>&1 && VOLS="$VOLS $v"; done
 for v in $VOLS; do docker run --rm -v bahmni-lite_$v:/v:ro -v "$W":/b alpine:3 tar -czf /b/$v.tgz -C /v .; done
+resume || { echo "backup incomplete: $W" >&2; exit 1; }
+echo "captured one consistent moment ($(date '+%F %T'))"
 # verify every part, then publish
 for f in "$W"/*.sql.gz; do gzip -t "$f"; [ "$(gunzip -c "$f" | head -c 100 | wc -c)" -gt 0 ]; done
 for f in "$W"/*.tgz; do tar -tzf "$f" >/dev/null; done

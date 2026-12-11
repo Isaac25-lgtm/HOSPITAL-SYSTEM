@@ -37,6 +37,9 @@ Internal only: openmrsdb (MySQL 8), reportsdb, craterdb, crater-atomfeed(-db), t
 | `scripts/03-edge.sh` | Caddy + vipers-addons, hostnames, gate code |
 | `scripts/08-install-ops.sh` | guard timer (15 min self-heal + DNS switch) and nightly backup |
 | `scripts/backup.sh`, `reset-demo.sh` | backup / restore databases and documents |
+| `scripts/demo-history.py` | Public demo only: generates six months of fictional history through the screens' server interfaces, then back-dates it; `roll-forward` (run by every restore) keeps it ending yesterday. Refuses unless the profile is `public-demo`; holds the maintenance lock |
+| `scripts/stats-check.py` | Acceptance: recounts the Biostatistics figures with independent SQL and compares (also run at the end of `journey-multi.sh`) |
+| `scripts/14-biostatistics.sh` (+ `stats-build.py`) | Biostatistics: daily totals from the clinical and billing databases every 10 minutes (`vipers-stats.timer` → `/opt/vipers/edge/stats/stats.json`, read-only in the add-on). Page: `/vipers-stats/` (Home tile for roles with the privilege `app:vipers-biostatistics`: Doctor, Demo Admin) |
 | `scripts/run-test.sh`, `run-all.sh`, `tests/*.js` | Playwright acceptance tests (run on the server) |
 | `edge/` | Caddyfile, Caddy build, vipers-addons service (gate, help, AI), brand assets, `help.json` |
 | `vm.ps1`, `vipers.ps1` | manage the cloud VM from Windows |
@@ -45,9 +48,10 @@ Internal only: openmrsdb (MySQL 8), reportsdb, craterdb, crater-atomfeed(-db), t
 
 | | |
 |---|---|
-| Project / VM | `vipers-hospital-demo` / `vipers-hospital-vm`, africa-south1-a, e2-standard-4 (4 vCPU, 16 GB), Ubuntu 24.04, 80 GB balanced disk |
-| Public IP | 34.35.115.102 (static) |
-| URLs | https://demo.34-35-115-102.sslip.io and https://billing.34-35-115-102.sslip.io → automatically also **demo./billing.motionimprints.tech** once A records point to 34.35.115.102 |
+| Project / VM | `vipers-hospital-demo2` / `vipers-hospital-vm`, africa-south1-a, e2-standard-4 (4 vCPU, 16 GB), Ubuntu 24.04, 80 GB balanced disk. Rebuilt 10 Dec 2026 (the first project, `vipers-hospital-demo`, was deleted in Nov 2026). Trial portal off (`TRIAL_PORTAL=false` in edge.env): `/` opens the demo sign-in |
+| Visitors' data | Erased every night at 03:00 EAT (`vipers-wipe.timer` → `demo-wipe.sh`): baseline restored (with its fictional history moved forward to end yesterday); container output logs, OpenMRS/Tomcat and proxy request logs emptied; MySQL binary logs restarted (max 1 day); journal 1 day; no backups except the restore points `baseline` and `baseline-empty` (nightly backup timer off). Visitors can also press **Reset demo**, choosing to start with the six-month history (default) or with an almost empty system (header / bottom badge; 30 min cool-down; the site is offline ~4-5 min). Log: `/var/log/vipers-wipe.log` |
+| Public IP | 34.35.35.53 (static, `vipers-hospital-ip`) |
+| URLs | https://demo.34-35-35-53.sslip.io and https://billing.34-35-35-53.sslip.io → automatically also **demo./billing.motionimprints.tech** once A records point to 34.35.35.53 |
 | Access | SSH only through Google IAP; ports 80/443 public; databases not exposed |
 | Secrets | on the VM in `/opt/vipers/secrets/` (root-only); DeepSeek key in Secret Manager |
 
@@ -78,12 +82,26 @@ BILLING_HOST=billing.example.org bash 02-configure.sh                       # al
 install -m 755 vipers.sh /usr/local/bin/vipers && vipers up         # first OpenMRS start: 10-20 min
 until curl -sk https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q authenticated; do sleep 20; done
 bash 04-harden.sh && bash 05-demo-accounts.sh
+bash 13-media.sh                                                             # background clips + fonts (needs internet once)
 tar -czf /tmp/edge.tgz -C ../edge . && DOMAIN=example.org bash 03-edge.sh   # installs edge + brand assets
 bash 07-branding.sh                                                          # needs the assets from 03
 cp crater-demo-user.php /tmp/ && bash 06-crater.sh                           # uploads the logo from 03
 echo 'AI_API_KEY=<key>' >> /opt/vipers/secrets/addons.env && DOMAIN=example.org bash 03-edge.sh   # optional AI
 tar -czf /tmp/scripts.tgz -C . . && bash 08-install-ops.sh
-# optional demo data: see tests/seed.js (bash run-test.sh seed.js), then: bash backup.sh baseline
+bash 14-biostatistics.sh                                                     # Biostatistics totals, every 10 minutes
+echo TRIAL_PORTAL=false >> /opt/vipers/edge/edge.env && vipers dc up -d --force-recreate vipers-addons   # unless you run the trial portal
+# optional demo data (tests unpacked from /tmp/tests.tgz with UNPACK_TESTS=1): run the admin suite FIRST - it creates the
+# "Antenatal Care" appointment service the seed books - then the seed, then the baseline backup:
+#   bash run-test.sh wf-admin.js && bash run-test.sh seed.js && bash backup.sh baseline
+# shared PUBLIC demo only (needs the baseline): visitors' data is erased every night at 03:00 EAT (restore baseline, empty
+# container logs, 1 day of journal, no other backups), visitors get a "Reset demo" button (30 min cool-down) and a notice
+# on the sign-in cards. Not for a hospital's real server.
+bash 12-daily-wipe.sh
+# shared PUBLIC demo only, optional: six months of fictional history (about 1,200 patients and 1,800 visits entered through
+# the same server interfaces as the screens, ~70 min), so Biostatistics and the reports have trends to show. Keep the
+# seeded state as the "empty" start first; the history becomes the nightly baseline, and every restore moves its dates
+# forward so it always ends yesterday (demo-history.py roll-forward, called by reset-demo.sh):
+#   bash backup.sh baseline-empty && python3 demo-history.py generate && python3 stats-check.py && bash backup.sh baseline
 ```
 Notes for non-Google servers: the AI key comes from `AI_API_KEY` in `/opt/vipers/secrets/addons.env` (root-only). Re-run `03-edge.sh` after adding it. For hostnames, edit `03-edge.sh` (`DOMAIN`, `PUBLIC_IP`) or set them as environment variables.
 
@@ -94,13 +112,33 @@ Notes for non-Google servers: the AI key comes from `AI_API_KEY` in `/opt/vipers
    cd /opt/vipers/bahmni-docker/bahmni-lite
    vipers dc config --images | sort -u > images.txt   # includes vipers/caddy and vipers/addons
    docker save $(cat images.txt) | gzip > /media/usb/vipers-images.tar.gz   # ~5-6 GB
-   cp -r /opt/vipers/bahmni-docker /root/vipers-hospital-deploy /media/usb/
+   # Bahmni from its clean release files only: never copy the configured checkout - it holds this server's generated
+   # .env.vipers (database and owner passwords). The hospital server generates its own passwords (02-configure.sh).
+   git -C /opt/vipers/bahmni-docker archive --format=tar.gz -o /media/usb/bahmni-docker.tar.gz HEAD
+   tar -czf /media/usb/vipers-hospital-deploy.tar.gz -C /root vipers-hospital-deploy   # the kit holds no secrets
+   cp -r /opt/vipers/edge/media /media/usb/vipers-media      # background clips, photos, fonts (13-media.sh); ~10 MB
+   # check: nothing generated or secret may be on the disk - this must print nothing
+   tar -tzf /media/usb/bahmni-docker.tar.gz | grep -E '\.env\.vipers|secrets|\.tmp$'
+   tar -tzf /media/usb/vipers-hospital-deploy.tar.gz | grep -E '\.env\.vipers|/secrets/|addons\.env|vipers\.env'
    ```
    Also copy the Ubuntu Docker `.deb` packages if the site server has no internet (`apt-get download docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin`).
-2. **At the site:** `docker load < vipers-images.tar.gz`, copy `bahmni-docker` to `/opt/vipers/`, then follow (B) **skipping** `01b-get-bahmni.sh` and the image builds.
+   (A kit made earlier by copying the configured checkout contains that source server's passwords: treat them as exposed and change them there.)
+2. **At the site:** `docker load < vipers-images.tar.gz`; unpack `bahmni-docker.tar.gz` into `/opt/vipers/bahmni-docker` and the kit into `/root`; copy `vipers-media` to `/opt/vipers/edge/media`; then follow (B) **skipping** `01b-get-bahmni.sh`, `13-media.sh` (the media are already there), `12-daily-wipe.sh` (public demo only - never on a hospital server) and the image builds.
 3. **HTTPS on a LAN:** Let's Encrypt needs the internet. In `edge/Caddyfile`, add `tls internal` inside the two site blocks and use a local name (e.g. `DEMO_HOSTS=vipers.local`), or terminate TLS on the hospital's own certificate.
 4. Set `GATE_ENABLED=false` (`GATE_ENABLED=false bash 03-edge.sh`); the tester gate is only for the public demo.
 5. AI: `AI_ENABLED=false` (the default when no key or Google Cloud is present). Help, tips, walkthrough and `/vipers-assets/help.html` work offline.
 6. Run `05-demo-accounts.sh` with `KEEP_VISITS_OPEN=0` (or skip it) so OpenMRS keeps closing stale visits, and don't install `09-expiry.sh`.
-7. **Replace demo accounts** with real staff accounts and **remove the demo password policy** (`security.passwordMinimumLength` etc. back to defaults). The football-club passwords are for the demo only.
-8. Fonts: Bahmni 2.0 loads the IBM Plex font from a CDN; offline it falls back to system fonts (cosmetic only).
+7. **Production switch - before anyone uses the system** (one-way, every step verified):
+   ```bash
+   HOSPITAL="Name of the hospital" bash /opt/vipers/scripts/production-mode.sh
+   ```
+   It marks the server as production, after which the 15-minute guard only restarts stopped services and never
+   recreates demo logins or the demo password policy. It also retires every public demo account (and proves that no
+   demo or default password signs in), sets the production password policy, switches the demo schedules off and the
+   nightly backup on, and hides the role cards. Replacing accounts by hand is **not** enough: without this switch the
+   guard restores the demo accounts within 15 minutes.
+8. **Named staff accounts:** create one per person (Admin > Users) with only the roles they need. Then confirm the switch
+   holds: `systemctl start vipers-guard.service`, wait for it to finish, sign in with a named clinical and a named billing
+   account (both must work) and with a former demo account such as `demo.doctor` (must be refused), and check
+   `systemctl list-timers vipers-backup.timer` shows the next nightly backup.
+9. Fonts, background videos and photos are served by the server itself (`/vipers-media/`, Inter + Plus Jakarta Sans), so the look is identical offline. (Bahmni's own IBM Plex request to a CDN simply fails offline; the VIPERS fonts replace it everywhere.)

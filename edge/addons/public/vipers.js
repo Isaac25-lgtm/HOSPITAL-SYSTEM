@@ -36,6 +36,7 @@
       if (/customers/.test(p)) return 'billing-customers';
       return 'billing';
     }
+    if (/^\/vipers-stats/.test(p)) return 'biostatistics';
     if (/\/bahmni\/home/.test(p)) return /login/.test(h) ? 'login' : 'home';
     if (/^\/bahmni-v2\/home/.test(p)) return 'home';
     if (/^\/bahmni-v2\/registration\/patient\/new/.test(p)) return 'registration';
@@ -80,9 +81,12 @@
     [/Report successfully uploaded/, 'Saved successfully'],
     [/This week, no appointments are available for any of the Providers/, 'No appointments are assigned to a specific provider this week.'],
     [/^\s*Implementer Interface\s*$/, 'Form Builder'],
-    [/^\s*InPatient\s*$/, 'In-Patient']
+    [/^\s*InPatient\s*$/, 'In-Patient'],
+    [/Crater helps you track expenses, record payments & generate beautiful invoices & estimates\.?/, 'Invoices, payments and receipts in UGX for ' + BRAND + '.']
   ];
   var FIX_TEST = /bahmni|Crater|Simple Invoicing|successfully uploaded|any of the Providers|Implementer Interface|^\s*InPatient\s*$/i;
+  // the billing engine's copyright line is its licence-required attribution (Attribution Assurance License): never rewritten
+  var KEEP_TEXT = /copyright/i;
   // Text is rebranded only inside interface chrome, or when the whole text is just a product name or one of the
   // stock phrases above, and never inside patient or clinical content (a patient called Crater keeps their name).
   var CLINICAL_SEL = 'td, textarea, [contenteditable], [class*="patient"], [class*="Patient"], [class*="diagnos"], [class*="Diagnos"], ' +
@@ -114,16 +118,17 @@
   }
   function brandTitle() {
     var t = document.title || '';
-    var nt = t.replace(BRAND_RE, BRAND).replace(/\bCrater\b/g, BRAND + ' Billing').replace(/^OpenMRS\b/, BRAND);
+    // (the billing engine's title carries its own slogan after its name: the whole title becomes "<brand> Billing")
+    var nt = t.replace(BRAND_RE, BRAND).replace(/\bCrater\b.*$/, BRAND + ' Billing').replace(/^OpenMRS\b/, BRAND).replace(/Implementer Interface/, 'Form Builder');
     if (!nt.trim()) nt = BRAND;
     if (nt !== t) document.title = nt;
   }
   function brandNode(root) {
     var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: function (n) {
-        if (!n.nodeValue || !FIX_TEST.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
+        if (!n.nodeValue || !FIX_TEST.test(n.nodeValue) || KEEP_TEXT.test(n.nodeValue)) return NodeFilter.FILTER_REJECT;
         var p = n.parentNode && n.parentNode.nodeName;
-        return /^(SCRIPT|STYLE|TEXTAREA|INPUT|CODE|PRE)$/.test(p) || (n.parentNode.closest && n.parentNode.closest('#vipers-root,[contenteditable]')) || (n.parentNode.closest && n.parentNode.closest(CLINICAL_SEL) && !wholeStockCell(n)) || !(brandable(n) || stockPhrase(n))
+        return /^(SCRIPT|STYLE|TEXTAREA|INPUT|CODE|PRE)$/.test(p) || (n.parentNode.closest && n.parentNode.closest('#vipers-root,[contenteditable]')) || (n.parentNode.closest && n.parentNode.closest(CLINICAL_SEL) && !wholeStockCell(n) && !STANDALONE.test(n.nodeValue)) || !(brandable(n) || stockPhrase(n))
           ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -227,6 +232,7 @@
     root.appendChild(helpPanel);
     root.appendChild(aiPanel);
     document.body.appendChild(root);
+    try { buildBg(); } catch (e) { /* the background is decoration only */ }
   }
   // If the page has a fixed/sticky action bar along the bottom (e.g. the consultation pad's
   // Cancel | Done bar), lift the VIPERS buttons, badge and panels above it so they never cover it.
@@ -356,12 +362,16 @@
   var chatHistory = [], aiLog, aiInput, aiSuggest, busy = false;
   function buildAI() {
     var p = el('section', { class: 'vp-panel vp-ai', role: 'dialog', 'aria-label': 'Ask Vipers AI', hidden: '' });
-    var head = el('header', {}, [el('h2', {}), el('button', { class: 'vp-x', type: 'button', 'aria-label': 'Close Ask Vipers AI', onclick: toggleAI, text: TIMES })]);
-    head.firstChild.innerHTML = SPARK + ' Ask Vipers AI';
+    var orb = el('span', { class: 'vp-ai-orb', 'aria-hidden': 'true' }); orb.innerHTML = SPARK;
+    var head = el('header', {}, [
+      el('div', { class: 'vp-ai-id' }, [orb, el('div', {}, [el('h2', { text: 'Ask Vipers AI' }), el('p', { class: 'vp-ai-sub', text: 'Your guide to using VIPERS HOSPITAL' })])]),
+      el('button', { class: 'vp-x', type: 'button', 'aria-label': 'Close Ask Vipers AI', onclick: toggleAI, text: TIMES })]);
     aiLog = el('div', { class: 'vp-log', 'aria-live': 'polite' });
     aiSuggest = el('div', { class: 'vp-suggest' });
-    aiInput = el('input', { type: 'text', maxlength: '400', placeholder: 'How do I...?', 'aria-label': 'Your question' });
-    var form = el('form', { class: 'vp-ask', onsubmit: function (e) { e.preventDefault(); ask(aiInput.value); } }, [aiInput, el('button', { type: 'submit', class: 'vp-primary', text: 'Ask' })]);
+    aiInput = el('input', { type: 'text', maxlength: '400', placeholder: 'Ask how to do something\u2026', 'aria-label': 'Your question' });
+    var send = el('button', { type: 'submit', class: 'vp-send', 'aria-label': 'Ask', title: 'Ask' });
+    send.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+    var form = el('form', { class: 'vp-ask', onsubmit: function (e) { e.preventDefault(); ask(aiInput.value); } }, [aiInput, send]);
     p.appendChild(head);
     p.appendChild(aiLog);
     p.appendChild(aiSuggest);
@@ -374,7 +384,8 @@
     text.split('\n').forEach(function (line, idx) { if (idx) m.appendChild(el('br')); m.appendChild(document.createTextNode(line.replace(/\*\*/g, ''))); });
     if (src && src !== 'ai') m.appendChild(el('span', { class: 'vp-src', text: src === 'help' || src === 'cache' ? 'from Help' : '' }));
     aiLog.appendChild(m);
-    aiLog.scrollTop = aiLog.scrollHeight;
+    // an answer opens at its first line (a long one would otherwise show only its end); the user's own lines at the bottom
+    aiLog.scrollTop = who === 'bot' ? Math.max(0, m.offsetTop - 8) : aiLog.scrollHeight;
   }
   function renderSuggestions() {
     var c = currentHelp().h;
@@ -384,11 +395,18 @@
     aiSuggest.appendChild(el('button', { type: 'button', class: 'vp-chip vp-chip-explain', text: 'Explain this screen', onclick: explainScreen }));
     ex.forEach(function (q) { aiSuggest.appendChild(el('button', { type: 'button', class: 'vp-chip', text: q, onclick: function () { ask(q); } })); });
   }
+  // Biostatistics: the written analysis on screen (hospital totals only), for Ask Vipers AI to explain
+  function statsOnScreen() {
+    var st = window.VIPERS_STATS;
+    return pageId() === 'biostatistics' && st && st.lines ? ['Period shown: ' + st.period].concat(st.lines).slice(0, 60) : undefined;
+  }
   function explainScreen() {
     var c = currentHelp().h;
     addMsg('me', 'Explain this screen');
     var lines = [(c.title || 'This screen') + ': ' + (c.tip || '')];
     (c.steps || []).forEach(function (s, i) { lines.push((i + 1) + '. ' + s); });
+    var st = statsOnScreen();
+    if (st) { lines.push('Key figures now (' + window.VIPERS_STATS.period.toLowerCase() + ' view):'); st.slice(1, 4).forEach(function (s) { lines.push('- ' + s); }); }
     lines.push('Ask me anything else about this screen or what to do next.');
     addMsg('bot', lines.join('\n'), 'help');
     chatHistory.push({ role: 'user', content: 'Explain this screen' }, { role: 'assistant', content: lines.join('\n') });
@@ -422,11 +440,11 @@
     if (!q || busy) return;
     busy = true; aiInput.value = '';
     addMsg('me', q);
-    var wait = el('div', { class: 'vp-msg vp-bot vp-wait', text: 'Thinking' + ELLIPSIS });
+    var wait = el('div', { class: 'vp-msg vp-bot vp-wait', 'aria-label': 'Thinking' }, [el('span', { class: 'vp-dot' }), el('span', { class: 'vp-dot' }), el('span', { class: 'vp-dot' })]);
     aiLog.appendChild(wait);
     fetch('/vipers-ai/api/chat', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: q, page: pageId(), role: role, history: chatHistory.slice(-4), screen: screenLabels() })
+      body: JSON.stringify({ question: q, page: pageId(), role: role, history: chatHistory.slice(-4), screen: screenLabels(), stats: statsOnScreen() })
     }).then(function (r) { return r.json(); }).then(function (j) {
       wait.remove();
       addMsg('bot', j.answer || 'Sorry, something went wrong. Please use the Help (?) panel.', j.source);
@@ -440,12 +458,31 @@
 
   // ---------------- role ----------------
   var ROLE_BY_USER = { 'demo.reception': 'Receptionist', 'demo.doctor': 'Doctor', 'demo.lab': 'Laboratory technician', 'demo.cashier': 'Cashier', 'demo.admin': 'Demo administrator', 'demo.nurse': 'Ward nurse' };
+  // Biostatistics is for roles with this privilege (the server checks it again for the data itself)
+  var STATS_PRIVILEGE = 'app:vipers-biostatistics', statsAllowed = false;
   function loadRole() {
     if (BILLING) return;
-    fetch('/openmrs/ws/rest/v1/session?v=custom:(authenticated,user:(username))', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    fetch('/openmrs/ws/rest/v1/session?v=custom:(authenticated,user:(username,privileges:(name),roles:(name)))', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
-      .then(function (s) { if (s && s.user && s.user.username) role = ROLE_BY_USER[s.user.username] || 'Staff'; })
+      .then(function (s) {
+        var u = s && s.user;
+        if (u && u.username) role = ROLE_BY_USER[u.username] || 'Staff';
+        statsAllowed = !!u && ((u.privileges || []).some(function (p) { return p.name === STATS_PRIVILEGE; }) || (u.roles || []).some(function (r) { return r.name === 'System Developer'; }));
+      })
       .catch(function () {});
+  }
+  // Home: a Biostatistics tile after the module tiles, built from the tile Home already shows (same look and size)
+  function ensureStatsTile() {
+    if (BILLING || lastPage !== 'home' || !statsAllowed || document.getElementById('vp-stats-tile')) return;
+    var tiles = document.querySelectorAll('a[class*="AppTile_tile"][data-testid]');
+    if (!tiles.length) return;
+    var last = tiles[tiles.length - 1], t = last.cloneNode(true);
+    t.id = 'vp-stats-tile'; t.href = '/vipers-stats/'; t.setAttribute('data-testid', 'vipers-biostatistics'); t.removeAttribute('target');
+    var label = t.querySelector('[class*="AppTile_label"]'), icon = t.querySelector('[class*="AppTile_bottom"] > span');
+    if (label) label.textContent = 'Biostatistics';
+    if (icon) icon.innerHTML = pmIcon('stats', 30);
+    t.setAttribute('aria-label', 'Biostatistics');
+    last.parentNode.appendChild(t);
   }
 
   // ---------------- warm the browser cache ----------------
@@ -506,17 +543,177 @@
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  // role icons (24x24 line icons) and colours, matching the Home tiles
-  var CARD_ICONS = {
-    'Reception': '<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/>',
-    'Doctor': '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a5 5 0 0 0 10 0v-3"/><circle cx="21" cy="11" r="2"/>',
-    'Ward Nurse': '<path d="M2 5v15"/><path d="M2 9h17a3 3 0 0 1 3 3v8"/><path d="M2 16h20"/><circle cx="7" cy="12.5" r="1.8"/>',
-    'Laboratory': '<path d="M9 3h6"/><path d="M10 3v6L4.6 18.7A1.5 1.5 0 0 0 5.9 21h12.2a1.5 1.5 0 0 0 1.3-2.3L14 9V3"/><path d="M7.5 15h9"/>',
-    'Cashier': '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>',
-    'Administrator': '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-    'Billing': '<path d="M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'
+  // ---------------- premium icon set (one family everywhere: sign-in cards, Home tiles, admin tiles, dashboard) -----
+  // 24x24, 1.8 stroke, soft duotone fill. Drawn for VIPERS; no icon font or internet needed.
+  var F = ' fill="currentColor" fill-opacity=".16" stroke="none"';
+  var PM_ICONS = {
+    registration: '<rect x="3" y="5" width="18" height="14" rx="3.5"' + F + '/><rect x="3" y="5" width="18" height="14" rx="3.5"/><circle cx="9" cy="10.6" r="2.3"/><path d="M5.6 16.2c.7-1.7 1.9-2.6 3.4-2.6s2.7.9 3.4 2.6"/><path d="M14.6 10h4M14.6 13.4h3"/>',
+    clinical: '<circle cx="18.6" cy="10.6" r="2.6"' + F + '/><path d="M6 3.5v4.8a4 4 0 0 0 8 0V3.5"/><path d="M4.8 3.5h2.4M12.8 3.5h2.4"/><path d="M10 12.3v2.4a4.6 4.6 0 0 0 9.2 0v-1.5"/><circle cx="18.6" cy="10.6" r="2.4"/>',
+    ward: '<path d="M10.5 9.5H18a3 3 0 0 1 3 3V14H10.5z"' + F + '/><path d="M3 5.5v14M3 14h18v5.5"/><path d="M21 14v-1.5a3 3 0 0 0-3-3h-7.5V14"/><circle cx="6.8" cy="10.8" r="2"/>',
+    lab: '<path d="M7.4 14.2h9.2l2.5 4.6a1.6 1.6 0 0 1-1.4 2.4H6.3a1.6 1.6 0 0 1-1.4-2.4z"' + F + '/><path d="M9 3h6M10.2 3v5.8L4.9 18.8a1.6 1.6 0 0 0 1.4 2.4h11.4a1.6 1.6 0 0 0 1.4-2.4L13.8 8.8V3"/><path d="M7.4 14.2h9.2"/><circle cx="11" cy="17.6" r=".6"/><circle cx="14" cy="16.4" r=".6"/>',
+    cashier: '<rect x="3" y="6.5" width="18" height="13" rx="3"' + F + '/><rect x="3" y="6.5" width="18" height="13" rx="3"/><path d="M6.5 6.5 15 3.6l1.2 2.9"/><path d="M3 10.6h18"/><circle cx="16.8" cy="15" r="1.1"/>',
+    administrator: '<path d="M12 3 19.5 6v5.6c0 4.4-3.2 8.1-7.5 9.4-4.3-1.3-7.5-5-7.5-9.4V6z"' + F + '/><path d="M12 3 19.5 6v5.6c0 4.4-3.2 8.1-7.5 9.4-4.3-1.3-7.5-5-7.5-9.4V6z"/><path d="m8.8 12.1 2.2 2.2 4.3-4.4"/>',
+    billing: '<path d="M6 3h12v18l-2.4-1.5-2.4 1.5-2.4-1.5-2.4 1.5L6 19.6z"' + F + '/><path d="M6 3h12v18l-2.4-1.5-2.4 1.5-2.4-1.5-2.4 1.5L6 19.6z"/><path d="M9 7.8h6M9 11.2h6M9 14.6h3.6"/>',
+    documents: '<path d="M3 7.2a2.2 2.2 0 0 1 2.2-2.2h3.9l2.1 2.1h7.6A2.2 2.2 0 0 1 21 9.3v8.5a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8z"' + F + '/><path d="M3 7.2a2.2 2.2 0 0 1 2.2-2.2h3.9l2.1 2.1h7.6A2.2 2.2 0 0 1 21 9.3v8.5a2.2 2.2 0 0 1-2.2 2.2H5.2A2.2 2.2 0 0 1 3 17.8z"/><path d="M12 10.6v5.4M9.3 13.3h5.4"/>',
+    appointments: '<rect x="3" y="5" width="18" height="16" rx="3.2"' + F + '/><rect x="3" y="5" width="18" height="16" rx="3.2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15.2 2.1 2.1 4-4.1"/>',
+    reports: '<rect x="3" y="3" width="18" height="18" rx="3.5"' + F + '/><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M7.5 16.5V13M12 16.5V8M16.5 16.5v-5.5"/>',
+    forms: '<rect x="5" y="4.5" width="14" height="16.5" rx="2.6"' + F + '/><rect x="5" y="4.5" width="14" height="16.5" rx="2.6"/><path d="M9 3h6v3.2H9z"/><path d="M8.6 11h6.8M8.6 14.4h6.8M8.6 17.8h4"/>',
+    admin: '<circle cx="16" cy="7" r="2.3"' + F + '/><circle cx="8" cy="12" r="2.3"' + F + '/><circle cx="11" cy="17" r="2.3"' + F + '/><path d="M4 7h9.7M18.3 7H20M4 12h1.7M10.3 12H20M4 17h4.7M13.3 17H20"/><circle cx="16" cy="7" r="2.3"/><circle cx="8" cy="12" r="2.3"/><circle cx="11" cy="17" r="2.3"/>',
+    orders: '<rect x="4" y="3.5" width="16" height="17" rx="3"' + F + '/><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="m7.6 8.6 1.4 1.4 2.4-2.4M13.4 9h3.4M7.6 14.6l1.4 1.4 2.4-2.4M13.4 15h3.4"/>',
+    people: '<circle cx="9" cy="8" r="3.3"' + F + '/><circle cx="9" cy="8" r="3.3"/><path d="M3 19.5c.8-3.1 3.2-4.8 6-4.8s5.2 1.7 6 4.8"/><path d="M16 4.9a3.1 3.1 0 0 1 0 6.1M18 14.9c1.7.6 2.7 2.1 3 4.6"/>',
+    stats: '<rect x="3" y="3" width="18" height="18" rx="3.5"' + F + '/><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M6.5 15.5l3.5-4 3 2.5 4.5-6"/><circle cx="17.5" cy="8" r="1.2"/><path d="M6.5 18h11"/>',
+    pulse: '<path d="M20.8 8.7A5 5 0 0 0 12 5.5a5 5 0 0 0-8.8 3.2c0 5.6 8.8 11.2 8.8 11.2s8.8-5.6 8.8-11.2z"' + F + '/><path d="M20.8 8.7A5 5 0 0 0 12 5.5a5 5 0 0 0-8.8 3.2c0 5.6 8.8 11.2 8.8 11.2s8.8-5.6 8.8-11.2z"/><path d="M4 12.2h3.8l1.6-3 3 6 2-4h5.6"/>'
   };
-  var CARD_ICON_DEFAULT = CARD_ICONS.Billing;
+  function pmIcon(name, size) {
+    return '<svg viewBox="0 0 24 24" width="' + (size || 24) + '" height="' + (size || 24) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-vp-icon="' + name + '">' + PM_ICONS[name] + '</svg>';
+  }
+  // sign-in role cards use the same family (card() wraps these paths in its own <svg>)
+  var CARD_ICONS = { 'Reception': PM_ICONS.registration, 'Doctor': PM_ICONS.clinical, 'Ward Nurse': PM_ICONS.ward, 'Laboratory': PM_ICONS.lab,
+    'Cashier': PM_ICONS.cashier, 'Administrator': PM_ICONS.administrator, 'Billing': PM_ICONS.billing };
+  var CARD_ICON_DEFAULT = PM_ICONS.billing;
+  // Home tiles (2.0): the tile's data-testid ends with the app id
+  var TILE_ICONS = [[/registration/, 'registration'], [/clinical/, 'clinical'], [/reports/, 'reports'], [/implementer\.interface/, 'forms'], [/bahmni\.lab/, 'lab'],
+    [/document\.upload/, 'documents'], [/appointment/, 'appointments'], [/billing/, 'billing'], [/adt/, 'ward'], [/admin/, 'admin'], [/orders/, 'orders']];
+  // older Admin / Reports dashboards: tiles are links with a font icon; pick by their text
+  var OLD_TILE_ICONS = [[/patient|registration/i, 'registration'], [/order/i, 'orders'], [/form|concept|dictionary/i, 'forms'], [/report/i, 'reports'],
+    [/audit|log/i, 'reports'], [/user|privilege|role/i, 'people'], [/location|ward|bed/i, 'ward'], [/lab|test/i, 'lab'], [/appointment|service/i, 'appointments']];
+  function upgradeIcons() {
+    var tiles = document.querySelectorAll('a[class*="AppTile_tile"][data-testid]');
+    for (var i = 0; i < tiles.length; i++) {
+      var span = tiles[i].querySelector('[class*="AppTile_bottom"] > span'), svg = span && span.querySelector('svg');
+      if (!svg || svg.getAttribute('data-vp-icon')) continue;
+      var id = tiles[i].getAttribute('data-testid') || '', name = 'clinical';
+      for (var k = 0; k < TILE_ICONS.length; k++) if (TILE_ICONS[k][0].test(id)) { name = TILE_ICONS[k][1]; break; }
+      span.innerHTML = pmIcon(name, 30);
+    }
+    var old = document.querySelectorAll('.dashboard .apps li > a');
+    for (var j = 0; j < old.length; j++) {
+      var a = old[j], ico = a.querySelector('i, .fa, img');
+      if (!ico || a.querySelector('[data-vp-icon]')) continue;
+      var t = a.textContent || '', nm = 'admin';
+      for (var m = 0; m < OLD_TILE_ICONS.length; m++) if (OLD_TILE_ICONS[m][0].test(t)) { nm = OLD_TILE_ICONS[m][1]; break; }
+      var wrap = document.createElement('span'); wrap.className = 'vp-old-ico'; wrap.innerHTML = pmIcon(nm, 30);
+      ico.parentNode.replaceChild(wrap, ico);
+    }
+  }
+
+  // patients without a photo: OpenMRS answers 500 for their image; show the VIPERS avatar instead of a broken picture
+  function avatarFallback(e) {
+    var t = e.target;
+    if (t && t.tagName === 'IMG' && /patientImage|blank-user|patient\.png/.test(t.src || '') && !t.getAttribute('data-vp-avatar')) {
+      t.setAttribute('data-vp-avatar', '1'); t.src = '/vipers-assets/avatar.svg';
+    }
+  }
+  // accessibility labels and tooltips: upstream translation keys ("bahmni.registration.new") and engine names become the
+  // element's own visible text - what a screen reader should announce
+  function cleanLabels() {
+    var els = document.querySelectorAll('[aria-label*="bahmni" i], [title*="bahmni" i], [aria-label*="Implementer Interface"], [title*="Implementer Interface"]');
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.closest('#vipers-root')) continue;
+      ['aria-label', 'title'].forEach(function (a) {
+        var v = e.getAttribute(a);
+        if (!v || !/bahmni|Implementer Interface/i.test(v)) return;
+        var seen = ((e.innerText || e.textContent || '').trim().split('\n')[0] || '').slice(0, 60);
+        var nv = /bahmni\.[\w.]+/i.test(v) ? v.replace(/bahmni\.[\w.]+/gi, seen).replace(/\s+/g, ' ').trim() : v;
+        nv = nv.replace(/Implementer Interface/g, 'Form Builder').replace(BRAND_RE, BRAND);
+        e.setAttribute(a, nv || BRAND);
+      });
+    }
+  }
+  // Bahmni Lite has no radiology module: the legacy patient dashboard's empty "Radiology Orders" panel is hidden
+  function hideUnusedPanels() {
+    if (lastPage !== 'patient-dashboard') return;
+    var h = document.querySelectorAll('.dashboard-section h2.section-title');
+    for (var i = 0; i < h.length; i++) if (/^\s*Radiology Orders\s*$/.test(h[i].textContent)) {
+      var s = h[i].closest('.dashboard-section') || h[i].parentNode; if (s && s.style.display !== 'none') s.style.display = 'none';
+    }
+  }
+
+  // ---------------- Home: greeting + live dashboard for the signed-in role ----------------
+  // Counts come from the same OpenMRS services the screens use (the user's own session and privileges); a figure
+  // the role may not read is simply left out. Each card opens the screen where that work is done.
+  function todayRange() { var s = new Date(); s.setHours(0, 0, 0, 0); var e = new Date(s.getTime() + 86400e3 - 1); return [s, e]; }
+  // Each refresh reads every figure afresh (ctx.beds() shares one bed-occupancy request between the two bed figures of
+  // that refresh only - nothing is cached across refreshes, failures included).
+  var STATS = {
+    inClinic: { label: 'Patients in clinic now', icon: 'people', go: '/bahmni/clinical/#/default/patient/search',
+      get: function () { return getJson('/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid)&limit=100').then(function (j) { return j.results.length >= 100 ? '100+' : j.results.length; }); } },
+    visitsToday: { label: 'Visits started today', icon: 'pulse', go: '/bahmni/registration/#/search',
+      // the server filters by start date (counting within a fixed first page would miss visits on a busy system)
+      get: function () { var d = todayRange()[0], day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        return getJson('/openmrs/ws/rest/v1/visit?includeInactive=true&fromStartDate=' + day + '&v=custom:(uuid)&limit=100').then(function (j) { return j.results.length >= 100 ? '100+' : j.results.length; }); } },
+    apptsToday: { label: 'Appointments today', icon: 'appointments', go: '/appointments/#/home/manage/appointments/list',
+      get: function () { var d = todayRange();
+        return fetch('/openmrs/ws/rest/v1/appointments/search', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ startDate: d[0].toISOString(), endDate: d[1].toISOString() }) }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+          .then(function (j) { return j.filter(function (a) { return a.status !== 'Cancelled'; }).length; }); } },
+    admitted: { label: 'Patients admitted', icon: 'ward', go: '/bahmni/adt/#/patient/search',
+      get: function (ctx) { return ctx.beds().then(function (b) { return b.occupied; }); } },
+    bedsFree: { label: 'Beds available', icon: 'ward', go: '/bahmni/adt/#/patient/search',
+      get: function (ctx) { return ctx.beds().then(function (b) { return b.total - b.occupied; }); } }
+  };
+  function getJson(url) {
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } }).then(function (r) { if (!r.ok) throw 0; return r.json(); });
+  }
+  function refreshContext() {
+    var p = null;
+    return { beds: function () {
+      return p || (p = getJson('/openmrs/ws/rest/v1/admissionLocation?v=default').then(function (j) {
+        var t = 0, o = 0; (j.results || []).forEach(function (w) { t += +w.totalBeds || 0; o += +w.occupiedBeds || 0; });
+        if (!t) throw 0; return { total: t, occupied: o };
+      }));
+    } };
+  }
+  var DASH_BY_ROLE = {
+    'Receptionist': ['inClinic', 'visitsToday', 'apptsToday'],
+    'Doctor': ['inClinic', 'apptsToday', 'admitted'],
+    'Ward nurse': ['admitted', 'bedsFree', 'inClinic'],
+    'Laboratory technician': ['inClinic', 'visitsToday'],
+    'Cashier': ['inClinic', 'visitsToday'],
+    'Demo administrator': ['inClinic', 'visitsToday', 'apptsToday', 'admitted'],
+    'Staff': ['inClinic', 'visitsToday']
+  };
+  var DASH_REFRESH_MS = 60000;
+  var dashFor = null, dashCards = [], dashTimer = null;
+  // read every card's figure; a figure that has never loaded is removed (the role may not read it), a later failure
+  // keeps the last value shown and is retried at the next refresh
+  function refreshDash() {
+    if (lastPage !== 'home' || document.hidden || !dashCards.length) return;
+    var ctx = refreshContext();
+    dashCards.forEach(function (c) {
+      c.stat.get(ctx).then(function (v) {
+        c.loaded = true; c.num.textContent = v; c.card.classList.remove('vp-loading'); c.card.setAttribute('aria-label', v + ' ' + c.stat.label);
+      }).catch(function () { if (!c.loaded) { c.card.remove(); dashCards = dashCards.filter(function (x) { return x !== c; }); } });
+    });
+  }
+  function homeDashboard() {
+    if (BILLING || lastPage !== 'home') return;
+    var grid = document.querySelector('[class*="HomePageGrid_container"]');
+    if (!grid || role === 'Staff' && !dashFor && Date.now() - (homeDashboard.t0 || (homeDashboard.t0 = Date.now())) < 2500) return; // let the role load first
+    if (grid.querySelector('.vp-dash') && dashFor === role) return;
+    var old = grid.querySelectorAll('.vp-welcome, .vp-dash'); for (var i = 0; i < old.length; i++) old[i].remove();
+    dashFor = role;
+    var h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+    var when = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    var w = el('div', { class: 'vp-welcome' }, [el('h1', { text: hello }), el('p', { text: (role !== 'Staff' ? role + ' workspace \u00B7 ' : '') + when })]);
+    var dash = el('div', { class: 'vp-dash', role: 'list', 'aria-label': 'Today at a glance' });
+    dashCards = (DASH_BY_ROLE[role] || DASH_BY_ROLE.Staff).map(function (key) {
+      var s = STATS[key];
+      var num = el('span', { class: 'vp-stat-num', text: '0' }), ico = el('span', { class: 'vp-stat-ico', 'aria-hidden': 'true' });
+      ico.innerHTML = pmIcon(s.icon, 24);
+      var card = el('a', { class: 'vp-stat vp-loading', href: s.go, role: 'listitem' }, [num, el('span', { class: 'vp-stat-label', text: s.label }), ico]);
+      dash.appendChild(card);
+      return { stat: s, card: card, num: num, loaded: false };
+    });
+    grid.insertBefore(dash, grid.firstChild);
+    grid.insertBefore(w, dash);
+    refreshDash();
+    if (!dashTimer) {
+      dashTimer = setInterval(refreshDash, DASH_REFRESH_MS);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshDash(); });
+    }
+  }
   var ARROW = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   function card(title, desc, onclick, iconKey) {
     var key = iconKey || title;
@@ -565,7 +762,8 @@
   function placeThemeSwitch() {
     var b = root.querySelector('.vp-theme-btn'), fabs = root.querySelector('.vp-fabs');
     if (!b || !fabs) return;
-    var narrow = window.innerWidth < 1100;
+    // Billing: the header's right side holds the company selector and user menu, so the switch joins the ?/AI buttons
+    var narrow = window.innerWidth < 1100 || (BILLING && lastPage !== 'billing-login');
     if (narrow && b.parentNode !== fabs) fabs.insertBefore(b, fabs.firstChild);
     else if (!narrow && b.parentNode === fabs) root.insertBefore(b, fabs);
   }
@@ -648,6 +846,209 @@
     });
     ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
     ov.appendChild(box); root.appendChild(ov); input.focus();
+  }
+
+  // ---------------- moving background (premium look) ----------------
+  // A fixed layer behind every screen, served by this server at /vipers-media/ (works offline). Sign-in and Home play
+  // the video clips in turn; each working area crossfades its own health photos with a slow zoom, under a light veil so
+  // text stays easy to read. Two frames: the next item loads in the back frame and fades in over the front one.
+  // A still picture instead of motion when the user asks for reduced motion or data saving; paused while the tab is hidden.
+  var MEDIA = {
+    welcome:   { video: true, items: ['doctor-stethoscope', 'doctors-results', 'lab-microscope', 'doctor-notes'] },
+    reception: { items: ['reception-1', 'reception-2', 'reception-3'] },
+    clinical:  { items: ['clinical-1', 'clinical-2', 'clinical-3'] },
+    ward:      { items: ['ward-1', 'ward-2', 'ward-3'] },
+    lab:       { items: ['lab-1', 'lab-2', 'lab-3'] },
+    office:    { items: ['office-1', 'office-2', 'office-3'] }
+  };
+  var PHOTO_MS = 9000;
+  // slow links (the browser measures them: navigator.connection.downlink, Mbit/s) get photos instead of the video clips on
+  // sign-in and Home: a clip is 1.3-2.5 MB, a photo ~150 KB, and the screens themselves must keep the bandwidth
+  var WELCOME_PHOTOS = { items: ['clinical-1', 'reception-1', 'ward-1', 'lab-2', 'office-2'] };
+  function slowLink() { var c = navigator.connection; return !!(c && typeof c.downlink === 'number' && c.downlink > 0 && c.downlink < 2); }
+  function mediaFor(scene) { var m = MEDIA[scene]; return m.video && slowLink() ? WELCOME_PHOTOS : m; }
+  var bgEl = null, bgFrames = [], bgFront = 0, bgScene = null, bgMedia = null, bgIndex = 0, bgTimer = null;
+  function sceneFor(id) {
+    if (/^(login|home|billing-login)$/.test(id)) return 'welcome';
+    if (BILLING || /^(reports|admin|documents|biostatistics)$/.test(id)) return 'office';
+    if (/^lab-(queue|results)$/.test(id)) return 'lab';
+    if (id === 'adt') return 'ward';
+    if (/^(registration|registration-edit|patient-search|appointments)$/.test(id)) return 'reception';
+    return 'clinical';
+  }
+  // only the user's own choices turn motion off (data saver, reduced motion): the browser's connection-speed estimate
+  // jumps between "2g" and "3g" on Ugandan mobile networks, and the media are small (photos ~150 KB, clips 1.3-2.5 MB)
+  function quietMotion() {
+    var c = navigator.connection;
+    return !!((window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) || (c && c.saveData));
+  }
+  function buildBg() {
+    bgEl = el('div', { id: 'vp-bg', 'aria-hidden': 'true' });
+    for (var i = 0; i < 2; i++) { var f = el('div', { class: 'vp-frame' }); bgFrames.push(f); bgEl.appendChild(f); }
+    bgEl.appendChild(el('div', { class: 'vp-bg-tint' }));
+    root.insertBefore(bgEl, root.firstChild);
+    document.documentElement.classList.add('vp-bgfx');
+    document.addEventListener('visibilitychange', function () {
+      var v = bgFrames[bgFront].querySelector('video');
+      if (document.hidden) { clearTimeout(bgTimer); if (v) v.pause(); }
+      else if (!quietMotion()) { if (v) v.play().catch(function () {}); else scheduleNext(); }
+    });
+  }
+  function scheduleNext() {
+    clearTimeout(bgTimer);
+    if (bgMedia && bgMedia.items.length > 1 && !bgMedia.video && !quietMotion()) bgTimer = setTimeout(advance, PHOTO_MS);
+  }
+  function advance() {
+    var items = bgMedia.items;
+    bgIndex = (bgIndex + 1) % items.length;
+    showItem(bgScene, items[bgIndex]);
+  }
+  // load one item into the back frame; once it can be shown, fade it in and empty the front frame after the fade
+  function showItem(scene, name) {
+    var m = bgMedia, back = bgFrames[1 - bgFront], front = bgFrames[bgFront], quiet = quietMotion();
+    var reveal = function () {
+      if (bgScene !== scene) return;                       // the user moved to another area meanwhile
+      back.classList.add('vp-on'); front.classList.remove('vp-on'); bgFront = 1 - bgFront;
+      setTimeout(function () {
+        if (front.classList.contains('vp-on')) return;
+        var old = front.querySelector('video'); if (old) old.pause();
+        front.textContent = '';
+      }, 1600);
+      scheduleNext();
+    };
+    back.textContent = '';
+    if (m.video) {
+      var v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.disablePictureInPicture = true; v.loop = m.items.length === 1;
+      v.setAttribute('muted', ''); v.setAttribute('playsinline', ''); v.setAttribute('tabindex', '-1');
+      v.preload = quiet ? 'metadata' : 'auto';
+      v.addEventListener('loadeddata', reveal, { once: true });
+      v.addEventListener('ended', function () { if (v.parentNode === bgFrames[bgFront] && bgScene === scene) advance(); });
+      v.src = '/vipers-media/' + name + '.mp4';
+      back.appendChild(v);
+      if (quiet) v.load(); else v.play().catch(function () {});   // quiet: the first frame only, as a still
+    } else {
+      var img = new Image();
+      img.alt = ''; img.decoding = 'async';
+      img.onload = reveal;
+      img.src = '/vipers-media/photos/' + name + '.jpg';
+      back.appendChild(img);
+    }
+  }
+  function setBg(id) {
+    if (!bgEl) return;
+    var scene = sceneFor(id);
+    document.documentElement.setAttribute('data-vp-scene', scene);
+    if (scene === bgScene) return;
+    clearTimeout(bgTimer);
+    bgScene = scene; bgIndex = 0;
+    // never compete with the screen itself: media load only once the page has loaded and the browser is idle
+    bgMedia = mediaFor(scene);
+    whenSettled(function () { if (bgScene === scene) showItem(scene, bgMedia.items[0]); });
+  }
+  function whenSettled(fn) {
+    var idle = function () { (window.requestIdleCallback || function (f) { setTimeout(f, 300); })(fn, { timeout: 2500 }); };
+    var ready = function () { return document.readyState === 'complete' && document.documentElement.classList.contains('vp-ready'); };
+    if (ready()) return idle();
+    var t0 = Date.now(), iv = setInterval(function () { if (ready() || Date.now() - t0 > 15000) { clearInterval(iv); idle(); } }, 250);
+  }
+
+  // ---------------- shared demo: nightly wipe notice + "Reset demo" ----------------
+  // Only when the server says the visitor reset is on (DEMO_RESET_ENABLED: the shared public demo, never a hospital's
+  // or a production server): a notice above the sign-in cards and a "Reset demo" button next to the DEMO label.
+  // The server only queues the request; the host restores the starting demo data (scripts/demo-wipe.sh).
+  var RESET = null;   // null until loaded; false when off; else {enabled, state, lastReset, nightly, waitMinutes}
+  var WIPE_NOTE = 'Everything entered here is erased every night at 3:00 am (East Africa Time). Use made-up names only.';
+  function loadReset() {
+    fetch('/vipers-gate/demo-reset', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (j) {
+        RESET = j && j.enabled ? j : false;
+        if (!RESET) return;
+        var note = root && root.querySelector('.vp-badge-note'), badge = root && root.querySelector('.vp-badge');
+        if (note) note.textContent = 'Made-up names only. Erased nightly at 3:00 am';
+        if (badge) badge.title = WIPE_NOTE;
+      });
+  }
+  function ensureResetButton() {
+    if (!RESET || (SITE && SITE.mode === 'hospital') || !document.body) return;
+    // the notice sits above the role cards: every visitor passes the sign-in page, on phones too
+    var cards = document.querySelector('.vp-cards');
+    if (cards && !cards.querySelector('.vp-cards-wipe')) {
+      var head = cards.querySelector('.vp-cards-head');
+      cards.insertBefore(el('p', { class: 'vp-cards-wipe', text: WIPE_NOTE }), head ? head.nextSibling : cards.firstChild);
+    }
+    var hdrTag = document.getElementById('vp-hdr-badge');
+    if (hdrTag && hdrTag.title.indexOf('erased') < 0) hdrTag.title = 'Demo environment. ' + WIPE_NOTE;
+    var b = document.getElementById('vp-reset');
+    if (!b) b = el('button', { id: 'vp-reset', type: 'button', class: 'vp-reset-btn', text: 'Reset demo', title: 'Put the demo back to its starting data. ' + WIPE_NOTE, onclick: openResetDialog });
+    // placed again on every tick: the app header often renders after the first check
+    if (hdrTag && hdrTag.parentNode) { if (b.previousSibling !== hdrTag) hdrTag.parentNode.insertBefore(b, hdrTag.nextSibling); }
+    else { var badge = root && root.querySelector('.vp-badge'); if (badge && b.parentNode !== badge) badge.appendChild(b); }
+  }
+  function openResetDialog() {
+    if (root.querySelector('.vp-reset-dialog')) return;
+    var go = el('button', { type: 'button', class: 'vp-del-go', text: 'Reset now' });
+    var msg = el('p', { class: 'vp-del-msg', role: 'status' });
+    var ov = el('div', { class: 'vp-overlay vp-reset-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Reset the demo' });
+    var close = function () { ov.remove(); };
+    // where to start from: the restore points the server offers (the demo with months of history, and an empty start)
+    var starts = (RESET && RESET.starts) || ['history'], choice = null;
+    if (starts.indexOf('empty') >= 0) {
+      var opt = function (value, title, text, checked) {
+        var r = el('input', { type: 'radio', name: 'vp-start', value: value });
+        r.checked = !!checked;
+        return el('label', { class: 'vp-start-opt' }, [r, el('span', {}, [el('strong', { text: title }), el('small', { text: text })])]);
+      };
+      choice = el('fieldset', { class: 'vp-start' }, [el('legend', { text: 'Start again from' }),
+        opt('history', 'The demo hospital with history', 'Six months of fictional patients, visits, lab results, admissions and bills, so the dashboards and Biostatistics have data. (Recommended)', true),
+        opt('empty', 'An empty start', 'Only a few example patients and no history: enter everything yourself.')]);
+    }
+    var box = el('div', { class: 'vp-tour' }, [
+      el('h2', { text: 'Reset the demo hospital?' }),
+      el('p', { text: 'This deletes everything entered since the last reset, by you and by anyone else using the demo right now.' }),
+      choice || el('p', { text: 'The starting demo patients and price list are put back.' }),
+      el('p', { text: 'The system is unavailable for about 5 to 10 minutes while it resets. Every night at 3:00 am it returns to the demo hospital with history.' }),
+      msg,
+      el('div', { class: 'vp-tour-actions' }, [el('button', { type: 'button', class: 'vp-link', text: 'Cancel', onclick: close }), el('span', { class: 'vp-grow' }), go])
+    ]);
+    go.addEventListener('click', function () {
+      go.setAttribute('disabled', ''); msg.textContent = 'Starting the reset' + ELLIPSIS;
+      var before = RESET && RESET.lastReset;
+      var picked = choice && choice.querySelector('input:checked');
+      fetch('/vipers-gate/demo-reset', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: picked ? picked.value : 'history' }) })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.status === 202, j: j }; }); })
+        .then(function (x) {
+          if (!x.ok) { msg.textContent = (x.j && x.j.error) || 'The demo could not be reset. Please try again.'; go.removeAttribute('disabled'); return; }
+          box.textContent = '';
+          box.appendChild(el('h2', { text: 'Resetting the demo' + ELLIPSIS }));
+          var note = el('p', { role: 'status', text: 'The starting demo data is being put back. This takes about 5 to 10 minutes; this page reloads by itself when the system is ready.' });
+          box.appendChild(note);
+          waitForReset(before, note);
+        })
+        .catch(function () { msg.textContent = 'The demo could not be reset. Please check the connection and try again.'; go.removeAttribute('disabled'); });
+    });
+    // a click outside closes the question, never the progress message
+    ov.addEventListener('click', function (e) { if (e.target === ov && !go.hasAttribute('disabled')) close(); });
+    ov.appendChild(box); root.appendChild(ov); go.focus();
+  }
+  function waitForReset(before, note) {
+    var t0 = Date.now(), home = BILLING ? '/' : '/bahmni/home/';
+    var ready = BILLING ? '/' : '/openmrs/ws/rest/v1/session';
+    var again = function () { setTimeout(poll, 10000); };
+    function poll() {
+      if (Date.now() - t0 > 25 * 60e3) { note.textContent = 'This is taking longer than usual. Please reload the page in a few minutes.'; return; }
+      // while the reset runs the site itself is offline for a few minutes: failed requests just mean "keep waiting"
+      fetch('/vipers-gate/demo-reset', { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (j && j.state === 'failed') { note.textContent = 'The reset could not be completed. Please reload the page in a few minutes and try again.'; return; }
+          if (!(j && j.state === 'idle' && j.lastReset && j.lastReset !== before)) return again();
+          return fetch(ready, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { if (r.ok) location.href = home; else again(); });
+        })
+        .catch(again);
+    }
+    again();
   }
 
   // ---------------- spinner watchdog ----------------
@@ -879,6 +1280,7 @@
     if (lastPage) document.documentElement.classList.remove('vp-page-' + lastPage);
     document.documentElement.classList.add('vp-page-' + id);
     lastPage = id;
+    try { setBg(id); } catch (e) {}
     spinSince = 0; spinDismissed = false;   // a new screen gets its own 25 s
     if (url !== lastUrl) { closePanels(); lastUrl = url; } // keep panels open for in-page changes (e.g. Vitals form)
     else if (!helpPanel.hasAttribute('hidden')) renderHelp();
@@ -904,6 +1306,7 @@
     fetch('/vipers-assets/site.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
       .then(function (j) { SITE = j || {}; applySiteMode(); });
+    loadReset();
     fetch('/vipers-assets/help.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
       .then(function (j) { help = j; onRoute(); }).catch(onRoute);
     var pending = false;
@@ -912,7 +1315,8 @@
       setTimeout(function () { pending = false; brandAll(); }, 250);
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     window.addEventListener('hashchange', onRoute);
-    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); liftAboveBottomBars(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); }, 700);
+    document.addEventListener('error', avatarFallback, true);   // image load errors do not bubble: capture phase
+    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); ensureResetButton(); try { upgradeIcons(); homeDashboard(); ensureStatsTile(); hideUnusedPanels(); cleanLabels(); } catch (e) {} liftAboveBottomBars(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); }, 700);
     window.addEventListener('resize', liftAboveBottomBars); // SPA routes that don't fire hashchange
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanels(); });
   }

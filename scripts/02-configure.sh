@@ -5,7 +5,9 @@ source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 SD="$(cd "$(dirname "$0")" && pwd)"   # this script's folder, resolved before any cd
 umask 077                              # secret-bearing files are private from the moment they are created
 
-PUBLIC_IP="${PUBLIC_IP:-34.35.115.102}"
+# public IP: given, else this Google Cloud VM's external IP (metadata server)
+PUBLIC_IP="${PUBLIC_IP:-$(curl -s -m 3 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)}"
+[ -n "$PUBLIC_IP" ] || { echo "ABORT: set PUBLIC_IP (no Google Cloud metadata server here)" >&2; exit 1; }
 SSLIP="$(echo "$PUBLIC_IP" | tr . -).sslip.io"
 # Use the real domain once its DNS points at this server; until then the sslip.io fallback.
 if [ -z "${BILLING_HOST:-}" ]; then

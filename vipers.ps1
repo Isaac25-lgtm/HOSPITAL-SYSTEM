@@ -12,7 +12,7 @@
 #   .\vipers.ps1 ssh             # open a shell on the VM
 param([Parameter(Position = 0)][string]$Action = 'status', [Parameter(Position = 1)][string]$Arg = '')
 
-$P = 'vipers-hospital-demo'; $Z = 'africa-south1-a'; $VM = 'vipers-hospital-vm'
+$P = 'vipers-hospital-demo2'; $Z = 'africa-south1-a'; $VM = 'vipers-hospital-vm'
 $vmScript = Join-Path $PSScriptRoot 'vm.ps1'
 function Remote([string]$cmd) { & $vmScript cmd $cmd }
 

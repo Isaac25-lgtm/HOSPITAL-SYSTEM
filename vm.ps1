@@ -9,7 +9,7 @@ param(
   [Parameter(Mandatory)][string]$Target,
   [string]$Extra = ''
 )
-$Project = if ($env:VIPERS_PROJECT) { $env:VIPERS_PROJECT } else { 'vipers-hospital-demo' }
+$Project = if ($env:VIPERS_PROJECT) { $env:VIPERS_PROJECT } else { 'vipers-hospital-demo2' }
 $Zone    = if ($env:VIPERS_ZONE)    { $env:VIPERS_ZONE }    else { 'africa-south1-a' }
 $Vm      = if ($env:VIPERS_VM)      { $env:VIPERS_VM }      else { 'vipers-hospital-vm' }
 $common  = @("--project=$Project", "--zone=$Zone", '--tunnel-through-iap', '--quiet', '--strict-host-key-checking=no')

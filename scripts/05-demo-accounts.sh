@@ -40,6 +40,11 @@ LOC=$(q "$API/location?q=Bahmni%20Clinic&v=custom:(uuid,name)" | jq -r '.results
 if [ -z "$(q "$API/privilege/app:billing" | jq -r '.uuid // empty')" ]; then
   q -o /dev/null -d '{"name":"app:billing","description":"VIPERS: shows the Billing (Crater) tile on the home page"}' "$API/privilege" && say "privilege app:billing created"
 fi
+# ---- Biostatistics privilege: who may open the Biostatistics page (hospital totals; checked by the add-on) ----
+if [ -z "$(q "$API/privilege/app:vipers-biostatistics" | jq -r '.uuid // empty')" ]; then
+  q -o /dev/null -d '{"name":"app:vipers-biostatistics","description":"VIPERS: Biostatistics page (hospital-wide clinical and billing totals)"}' "$API/privilege" && say "privilege app:vipers-biostatistics created"
+fi
+STATS='app:vipers-biostatistics'
 # The 2.0 clinical dashboard's FHIR Appointment widget checks "Get Appointments", which this release
 # never defines (only superusers pass). Define it so normal roles can be granted it.
 # Same for the FHIR DocumentReference privileges used when saving patient documents in 2.0.
@@ -75,10 +80,10 @@ DOCTOR_READS=$(flat "SuperAdmin" | jq -r 'map(select(startswith("Get ") or start
 CLIN_WRITE='Add Allergies|Edit Allergies|Remove Allergies|Task: Modify Allergies|Add Diagnoses|Edit Diagnoses|Delete Diagnoses|Add Conditions|Edit Conditions|Edit Encounters|Edit Observations|Edit Notes|Edit Immunizations'
 LAB_WRITE='Add Diagnostic Report|Edit Diagnostic Report|Add Observations|Edit Observations|Add Encounters|Edit Encounters|Edit Orders'
 role "VIPERS Receptionist" "Demo: registration, visits, appointments, documents" "FrontDesk" "app:lab-lite|app:reports|app:appointments:adminTab" "$DOCTOR_READS|$DOCS_WRITE"
-role "VIPERS Doctor" "Demo: consultations, vitals, diagnoses, prescriptions, lab orders, inpatients" "Doctor|InPatient-App" "app:admin|app:lab-lite|app:appointments:adminTab" "$DOCTOR_READS|$CLIN_WRITE|$DOCS_WRITE"
+role "VIPERS Doctor" "Demo: consultations, vitals, diagnoses, prescriptions, lab orders, inpatients" "Doctor|InPatient-App" "app:admin|app:lab-lite|app:appointments:adminTab" "$DOCTOR_READS|$CLIN_WRITE|$DOCS_WRITE|$STATS"
 role "VIPERS Lab Technician" "Demo: lab work queue and result entry" "Lab|Registration-App-Read-Only|Clinical-App-Save|Provider" "" "$DOCTOR_READS|$LAB_WRITE"
 role "VIPERS Cashier" "Demo: patient lookup + Billing tile (billing itself is in Crater)" "Registration-App-Read-Only" "" "app:billing"
-role "VIPERS Demo Admin" "Demo: client-facing administration; no infrastructure privileges" "Admin-App|InPatient-App|Implementer-Interface-App|Reports-App|Registration-App-Read-Only|Clinical-App-Read-Only|Appointments:FullAccess|PatientDocuments-App" "" "app:billing|$DOCTOR_READS|$DOCS_WRITE|app:appointments:manageServices|app:appointments:manageServiceAvailability|Manage Appointment Services|Manage Appointment Specialities"
+role "VIPERS Demo Admin" "Demo: client-facing administration; no infrastructure privileges" "Admin-App|InPatient-App|Implementer-Interface-App|Reports-App|Registration-App-Read-Only|Clinical-App-Read-Only|Appointments:FullAccess|PatientDocuments-App" "" "app:billing|$STATS|$DOCTOR_READS|$DOCS_WRITE|app:appointments:manageServices|app:appointments:manageServiceAvailability|Manage Appointment Services|Manage Appointment Specialities"
 role "VIPERS Ward Nurse" "Demo: admissions, bed allocation, transfers, discharges, vital signs" "InPatient-App|Registration-App-Read-Only|Clinical-App-Read-Only|Clinical-App-Observations|Provider" "app:lab-lite" "$DOCTOR_READS|Add Visits|Edit Visits|Add Encounters|Edit Encounters|Add Observations|Edit Observations|Assign Beds|Get Beds|Get Admission Locations"
 ROLES_FULL=$(q "$API/role?v=custom:(uuid,display,privileges:(display),inheritedRoles:(display))&limit=200")
 for r in "VIPERS Receptionist" "VIPERS Doctor" "VIPERS Lab Technician" "VIPERS Cashier" "VIPERS Demo Admin" "VIPERS Ward Nurse"; do

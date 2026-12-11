@@ -45,7 +45,17 @@ EOF
 # docker must start on boot; containers use restart policies
 systemctl enable docker >/dev/null
 systemctl daemon-reload
-systemctl enable --now vipers-guard.timer vipers-backup.timer
+systemctl enable --now vipers-guard.timer
+# Nightly backup from the server's profile (/opt/vipers/profile), never from which files happen to exist: only the shared
+# public demo ("public-demo", set by 12-daily-wipe.sh) keeps no backups of visitors' data; every other server - and every
+# production (hospital) server - takes them. The result is verified.
+if [ "$(cat /opt/vipers/profile 2>/dev/null)" = public-demo ]; then
+  systemctl disable --now vipers-backup.timer 2>/dev/null || true
+  [ "$(systemctl is-enabled vipers-backup.timer 2>/dev/null)" != enabled ] || { echo "nightly backup still enabled on the public demo"; exit 1; }
+else
+  systemctl enable --now vipers-backup.timer
+  [ "$(systemctl is-enabled vipers-backup.timer)" = enabled ] && systemctl is-active --quiet vipers-backup.timer || { echo "nightly backup timer not active"; exit 1; }
+fi
 cat > /etc/logrotate.d/vipers <<'EOF'
 /var/log/vipers-*.log { weekly rotate 4 compress missingok notifempty }
 EOF

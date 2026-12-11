@@ -2,7 +2,9 @@
 # Install the VIPERS edge (Caddy HTTPS + vipers-addons) from /tmp/edge.tgz into /opt/vipers/edge and start it.
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 
-IP="${PUBLIC_IP:-34.35.115.102}"
+# public IP: given, else this Google Cloud VM's external IP (metadata server)
+IP="${PUBLIC_IP:-$(curl -s -m 3 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)}"
+[ -n "$IP" ] || { echo "ABORT: set PUBLIC_IP (no Google Cloud metadata server here)" >&2; exit 1; }
 SSLIP="$(echo "$IP" | tr . -).sslip.io"
 DOMAIN="${DOMAIN:-motionimprints.tech}"
 
@@ -31,8 +33,10 @@ FREE_TEXT="${AI_ALLOW_FREE_TEXT:-$( (grep -s '^AI_ALLOW_FREE_TEXT=' /opt/vipers/
 cur() { (grep -s "^$1=" /opt/vipers/edge/edge.env || true) | tail -1 | cut -d= -f2; }
 DAILY_LIMIT="${AI_DAILY_TOKEN_LIMIT:-$(cur AI_DAILY_TOKEN_LIMIT)}"; [[ "$DAILY_LIMIT" =~ ^[0-9]+$ ]] || DAILY_LIMIT=250000
 TOTAL_LIMIT="${AI_TOTAL_TOKEN_LIMIT:-$(cur AI_TOTAL_TOKEN_LIMIT)}"; [[ "$TOTAL_LIMIT" =~ ^[0-9]+$ ]] || TOTAL_LIMIT=1500000
-# portal settings added by operators (TRIAL_IMAGE, TRIAL_SA, ...) survive a regeneration of edge.env
-KEEP=$( (grep -s -E '^TRIAL_[A-Z_]+=' /opt/vipers/edge/edge.env || true) )
+# portal and shared-demo settings added by operators (TRIAL_IMAGE, TRIAL_SA, TRIAL_PORTAL, DEMO_RESET_ENABLED/_COOLDOWN_MINUTES)
+# survive a regeneration of edge.env
+# (never DEMO_HOSTS: that is written above from the current address)
+KEEP=$( (grep -s -E '^(TRIAL_[A-Z_]+|DEMO_RESET_[A-Z_]+)=' /opt/vipers/edge/edge.env || true) )
 cat > /opt/vipers/edge/edge.env <<EOF
 DEMO_HOSTS=$DEMO_HOSTS
 BILLING_HOSTS=$BILLING_HOSTS
@@ -64,6 +68,12 @@ vipers dc build --quiet caddy vipers-addons
 # the add-ons service runs as uid 1000 (node); make sure its usage/ceiling file is writable
 docker volume create bahmni-lite_addons-data >/dev/null
 docker run --rm -v bahmni-lite_addons-data:/data alpine:3 chown -R 1000:1000 /data
+# visitors' "Reset demo": the add-on's inbox (written by it, read by the host's vipers-wipe path unit) and the status the
+# host publishes (root-owned; mounted read-only into the add-on)
+install -d -m 750 -o 1000 -g 1000 /opt/vipers/edge/requests
+install -d -m 755 -o root -g root /opt/vipers/edge/reset-status
+# Biostatistics daily totals: written by the host (14-biostatistics.sh), read-only in the add-on
+install -d -m 755 -o root -g root /opt/vipers/edge/stats
 # failures must stop the script (a trial must never be declared ready on a broken edge)
 if ! OUT=$(vipers up 2>&1); then echo "$OUT" | tail -20; echo "vipers up failed"; exit 1; fi
 # pick up changed bind-mounted files (Caddyfile, public assets, env)

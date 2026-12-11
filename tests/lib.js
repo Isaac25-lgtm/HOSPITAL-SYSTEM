@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 
-const BASE = process.env.BASE || 'https://demo.34-35-115-102.sslip.io';
+const BASE = process.env.BASE || 'https://demo.34-35-35-53.sslip.io';
 const BILLING = process.env.BILLING || BASE.replace('://demo.', '://billing.');
 const OUT = process.env.OUT || '/t/out';
 fs.mkdirSync(OUT, { recursive: true });
@@ -20,6 +20,12 @@ async function browser(viewport = { width: 1366, height: 768 }) {
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('response', r => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+  // CAPTURE=1: print every data-changing request the screens send (method, path, body) - how the demo-history
+  // generator learns the exact calls each screen makes. Test data only; never used on a hospital's server.
+  if (process.env.CAPTURE === '1') page.on('request', q => {
+    if (q.method() === 'GET' || !/\/openmrs\/ws\/|\/api\/v1\//.test(q.url()) || /auditlog|\/session/.test(q.url())) return;
+    console.log('CAPTURE ' + JSON.stringify({ m: q.method(), u: q.url().replace(/^https?:\/\/[^/]+/, ''), b: (q.postData() || '').slice(0, 60000) }));
+  });
   return { b, ctx, page, errors };
 }
 

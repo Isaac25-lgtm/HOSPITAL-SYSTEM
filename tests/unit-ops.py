@@ -129,7 +129,7 @@ with tempfile.TemporaryDirectory(prefix='vipers-d01-') as tmp:
     d = Path(tmp); (d/'bin').mkdir()
     # fake flock: the production switch finishes (writes its marker) while this job is waiting for the lock
     (d/'bin'/'flock').write_text('#!/bin/bash\nprintf "production\\n" > "$VIPERS_PROFILE_FILE"\nexit 0\n', newline='\n'); (d/'bin'/'flock').chmod(0o755)
-    for script in ['reset-demo.sh', '05-demo-accounts.sh', '06-crater.sh', '09-expiry.sh']:
+    for script in ['reset-demo.sh', '05-demo-accounts.sh', '06-crater.sh', '09-expiry.sh', '12-daily-wipe.sh']:
         (d/'profile').write_text('demo\n', newline='\n')
         r = bash('export PATH="$1:$PATH" VIPERS_PROFILE_FILE="$2" VIPERS_OPS_LOCK="$3" VIPERS_EXPECTED_HOST="$(hostname)" EXPIRY="2099-01-01 00:00"; bash "$4"',
                  d/'bin', d/'profile', d/'lock', ROOT/'scripts'/script)
@@ -140,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix='vipers-d01-') as tmp:
     r = bash('export PATH="$1:$PATH" VIPERS_PROFILE_FILE="$2" VIPERS_OPS_LOCK_HELD=1 VIPERS_EXPECTED_HOST="$(hostname)"; bash "$3"',
              d/'bin', d/'profile', ROOT/'scripts/05-demo-accounts.sh')
     assert r.returncode != 0 and 'refusing: production' in r.stdout and 'must not' not in r.stderr, (r.stdout, r.stderr)
-print('PASS | reset/demo accounts/demo billing/expiry check production AFTER the maintenance lock (a queued job refuses)')
+print('PASS | reset/demo accounts/demo billing/expiry/wipe installer check production AFTER the maintenance lock (a queued job refuses)')
 
 # D02: the verified inventory is the only thing a restore can use
 src = ROOT/'scripts/backup-verify.sh'
@@ -192,3 +192,127 @@ print('PASS | mount sources staged as files before the first start (empty Docker
 pm = (ROOT/'scripts/production-mode.sh').read_text()
 assert '"action":"STARTTASK"' not in pm and '"action":"SCHEDULETASK"' in pm and 'stale-visit task did not start' in pm
 print('PASS | production switch starts the stale-visit task with SCHEDULETASK and verifies it runs')
+
+# Codex production audit 2026-12-10 (P1-03..P1-06, P2-01): structural guarantees that must not regress
+rd = lambda n: (ROOT/'scripts'/n).read_text().replace('\r', '')
+wipe, ops, prod, rst, bk, daily = rd('demo-wipe.sh'), rd('08-install-ops.sh'), rd('production-mode.sh'), rd('reset-demo.sh'), rd('backup.sh'), rd('12-daily-wipe.sh')
+i_lock, i_prof = wipe.index('flock -w'), wipe.index('= public-demo ]')
+assert i_lock < i_prof and 'export VIPERS_OPS_LOCK_HELD=1' in wipe[:i_prof], 'wipe must hold the lock before its profile check (P1-04)'
+assert 'ST=/opt/vipers/edge/reset-status' in wipe and '$INBOX/status' not in wipe and 'mktemp "$ST/' in wipe, 'status only in the root-owned directory (P1-05)'
+assert 'FINAL=failed' in wipe and wipe.index('FINAL=failed') < wipe.index('find "$B/.versions"'), 'failed restore must stop before pruning (P2-01)'
+assert 'vipers-wipe.timer ]' not in ops and '= public-demo ]' in ops and 'is-enabled vipers-backup.timer' in ops, 'backup timer from the profile, verified (P1-03)'
+assert 'disable --now vipers-expiry.timer vipers-wipe.timer vipers-wipe.path' in prod and 'enable --now vipers-backup.timer' in prod and 'DEMO_RESET_ENABLED=false' in prod, 'production switch: demo schedules off, backups on (P1-03)'
+assert 'echo public-demo > "${VIPERS_PROFILE_FILE:-/opt/vipers/profile}"' in daily and '/opt/vipers/edge/reset-status' in daily, 'wipe installer sets the public-demo profile and the status directory'
+assert 'RESTORE NOT CONFIRMED' in rst and rst.rstrip().endswith('exit 1; fi'), 'restore must fail when OpenMRS is not ready (P2-01)'
+i_pause, i_dump = bk.index('docker pause'), bk.index('dump bahmni-lite-openmrsdb-1 openmrs')
+assert i_pause < i_dump and "trap 'resume || exit 1' EXIT" in bk and bk.index('resume || {') > bk.index('tar -czf /b/$v.tgz'), 'writers paused for the whole capture and always resumed (P1-06)'
+print('PASS | audit fixes: wipe lock before profile check, root-owned status, failed restore keeps copies, backup timer from profile, production switch, consistent backup')
+
+
+# Codex production review 2026-12-11
+# (1) the wipe installer takes the maintenance lock before it reads or writes the profile
+daily = rd('12-daily-wipe.sh')
+assert daily.index('flock -w 600 9') < daily.index('= production ]') < daily.index('echo public-demo >'), 'wipe installer: lock, then profile check, then marker'
+print('PASS | wipe installer serialised with the production switch (lock before profile check and marker)')
+
+# (2) a container that will not resume fails the backup and stays listed for the retry
+fn = bk[bk.index('resume() {'):bk.index('\n}\n', bk.index('resume() {')) + 3]
+with tempfile.TemporaryDirectory(prefix='vipers-unpause-') as tmp:
+    d = Path(tmp); (d/'bin').mkdir()
+    for state, want in (('paused', 1), ('exited', 1), ('restarting', 1), ('', 1), ('running', 0)):
+        insp = f'echo {state}' if state else 'exit 1'          # '' = Docker cannot report the state
+        (d/'bin'/'docker').write_text(f'#!/bin/bash\ncase "$1" in unpause) exit 1;; inspect) {insp};; esac\n', newline='\n'); (d/'bin'/'docker').chmod(0o755)
+        (d/'bin'/'sleep').write_text('#!/bin/bash\nexit 0\n', newline='\n'); (d/'bin'/'sleep').chmod(0o755)
+        r = bash('export PATH="$1:$PATH"; ' + fn + '\nPAUSED=" bahmni-lite-openmrs-1"; resume; rc=$?; echo "rc=$rc left=[$PAUSED]"', d/'bin')
+        if want:
+            assert 'rc=1' in r.stdout and 'left=[ bahmni-lite-openmrs-1]' in r.stdout and 'BACKUP FAILED' in r.stderr, (state, r.stdout, r.stderr)
+        else:
+            assert 'rc=0 left=[]' in r.stdout, (r.stdout, r.stderr)
+assert 'resume || { echo "backup incomplete' in bk, 'the capture step must stop when a resume fails'
+print('PASS | backup fails (and keeps the container listed) unless every paused writer is reported running again (paused, exited, restarting, unknown all fail)')
+
+# (3) demo history: only an affirmative public-demo profile; roll-forward elsewhere is a no-op
+dh = ROOT/'scripts'/'demo-history.py'
+import sys as _sys
+with tempfile.TemporaryDirectory(prefix='vipers-history-') as tmp:
+    prof = Path(tmp)/'profile'
+    env = dict(os.environ, VIPERS_PROFILE_FILE=str(prof), VIPERS_SECRETS=str(Path(tmp)/'none'))
+    for content in (None, '', 'production\n', 'demo\n'):
+        if content is None:
+            prof.unlink(missing_ok=True)
+        else:
+            prof.write_text(content)
+        r = subprocess.run([_sys.executable, '-B', str(dh), 'generate', '--patients', '1'], capture_output=True, text=True, env=env)
+        assert r.returncode != 0 and 'refusing' in r.stderr, (content, r.stdout, r.stderr)
+    prof.write_text('production\n')
+    r = subprocess.run([_sys.executable, '-B', str(dh), 'roll-forward'], capture_output=True, text=True, env=env)
+    assert r.returncode == 0 and 'nothing to do' in r.stdout, (r.stdout, r.stderr)
+src = dh.read_text()
+ml = src[src.index('def maintenance_lock'):src.index('\n\n\n', src.index('def maintenance_lock'))]
+assert ml.index('fcntl.flock') < ml.rindex('guard()'), 'profile re-checked after the lock is taken'
+assert "if a.action in ('generate', 'billing', 'roll-forward'):" in src and 'maintenance_lock()' in src
+print('PASS | demo history refuses without an affirmative public-demo profile, and re-checks it under the maintenance lock')
+
+# (6) roll-forward: each database moves in one transaction with its own anchor; the restore reports a failure
+rf = src[src.index('def roll_forward'):src.index('def mark(')]
+assert rf.count("'start transaction;'") == 2 and rf.count("'commit;'") == 2 and 'CRATER_MARK' in rf and 'return ok' in rf
+assert 'RF=0; python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1' in rst and '[ "$RF" = 0 ] ||' in rst
+print('PASS | roll-forward is per-database transactional with its own anchors, and an incomplete one fails the restore')
+
+# (7) the journey runner counts a suite as passed only on a clean exit that reached its end
+jm = rd('journey-multi.sh')
+fn = jm[jm.index('suite() {'):jm.index('\n}\n', jm.index('suite() {')) + 3]
+with tempfile.TemporaryDirectory(prefix='vipers-suite-') as tmp:
+    d = Path(tmp)
+    (d/'crash.sh').write_text('echo "PASS | early step | ok"\nexit 3\n', newline='\n')
+    (d/'ok.sh').write_text('echo "PASS | step | ok"\necho "RESULTS {}"\n', newline='\n')
+    for stub, fails in (('crash.sh', 1), ('ok.sh', 0)):
+        r = bash(fn + '\nSUITE_FAILS=0; RT="bash $1"; suite stub x.js; echo "SUITE_FAILS=$SUITE_FAILS"', d/stub)
+        assert f'SUITE_FAILS={fails}' in r.stdout, (stub, r.stdout, r.stderr)
+print('PASS | journey suite with one PASS that then crashes counts as failed; a clean complete run passes')
+
+# (8) generator: rate limits, dropped sync events and repeat prescriptions
+import importlib.util, types, http.client as _hc
+from datetime import datetime
+_real_conn = _hc.HTTPSConnection
+spec = importlib.util.spec_from_file_location('demohistory', dh)
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+slept = []
+m.time = types.SimpleNamespace(time=__import__('time').time, sleep=slept.append, strftime=__import__('time').strftime)
+class Resp:
+    def __init__(s, st, body=b'{"ok":1}', hdr=()): s.status, s.body, s.hdr = st, body, list(hdr)
+    def read(s): return s.body
+    def getheaders(s): return s.hdr
+    def getheader(s, k, d=None): return dict(s.hdr).get(k, d)
+seq = [Resp(429, b'{"message":"Too Many Attempts."}', [('Retry-After', '7')]), Resp(429, b'{}'), Resp(200)]
+class Conn:
+    def __init__(s, *a, **k): pass
+    def request(s, *a, **k): pass
+    def getresponse(s): return seq.pop(0)
+m.http.client.HTTPSConnection = Conn
+assert m.Http(('x', 1), gap=0.4).call('GET', '/api/v1/next-number?key=invoice') == {'ok': 1} and not seq and [x for x in slept if x >= 1] == [8, 30] and any(0.3 < x < 0.5 for x in slept), slept
+seq[:] = [Resp(429)] * 11
+try:
+    m.Http(('x', 1)).call('GET', '/a'); raise AssertionError('endless 429 must give up')
+except RuntimeError as e:
+    assert 'HTTP 429' in str(e)
+class FakeDb:
+    def __init__(s): s.sql = []
+    def run(s, db, sql):
+        s.sql.append((db, sql))
+        return [['ABC1', 'Lydia  Bwire', '0700015811'], ['ABC2', "Ann  O'Neil", None]] if db == 'openmrs' else []
+    def one(s, db, sql): return '13'
+b = m.Billing.__new__(m.Billing); b.db = FakeDb()
+b.backfill({'ABC1', 'ABC2'})
+ins = [x for d, x in b.db.sql if d == 'crater'][0]
+assert ins.count('insert into customers') == 2 and "'SystemManaged'" in ins and 'where not exists' in ins and "'Ann  O''Neil'" in ins and ', null, ' in ins, ins
+g = m.Gen.__new__(m.Gen); g.db = FakeDb(); calls = []
+g.om = types.SimpleNamespace(call=lambda *a: calls.append(a) or {})
+g.ref = {'drug': {m.DRUG[k][0]: f'uuid-{k}' for k in m.DRUG}, 'dx': {}}
+v = {'kind': 'htn', 'dx': [], 'labs': [], 'rx': [{'k': 'amlo', 'dose': 1, 'freq': 1, 'days': 30}], 'fever': False, 'bp': 'high', 'adm': None}
+g.consult('pat-1', 'visit-1', v, datetime(2026, 11, 20, 10, 0), 50)
+stop = [x for d, x in g.db.sql if 'date_stopped' in x]
+assert stop and "'2026-11-20 09:59:59'" in stop[0] and "'uuid-amlo'" in stop[0] and "p.uuid='pat-1'" in stop[0] and calls, (stop, calls)
+assert g.db.sql.index(('openmrs', stop[0])) == 0 and calls[-1][1].endswith('EncounterBundle')
+_hc.HTTPSConnection = _real_conn
+print('PASS | generator waits out rate limits, re-adds customers the sync dropped, and ends a running course before re-prescribing')

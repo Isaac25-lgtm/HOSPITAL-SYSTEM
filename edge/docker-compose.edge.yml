@@ -13,6 +13,7 @@ services:
       TZ: Africa/Kampala
     volumes:
       - /opt/vipers/edge/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/vipers/edge/media:/srv/media:ro      # background video clips (scripts/13-media.sh)
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -32,6 +33,9 @@ services:
       - addons-data:/data
       - /opt/vipers/edge/addons/public:/app/public:ro
       - /opt/vipers/scripts:/app/tenant:ro      # trial portal sends the current first-boot script to new servers
+      - /opt/vipers/edge/requests:/requests     # shared demo: inbox for "Reset demo" requests to the host (demo-wipe.sh)
+      - /opt/vipers/edge/reset-status:/reset-status:ro   # status published by the host (root-owned, read-only here)
+      - /opt/vipers/edge/stats:/stats:ro        # Biostatistics daily totals written by the host (scripts/stats-build.py)
 
 volumes:
   caddy-data:

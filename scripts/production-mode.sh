@@ -4,6 +4,7 @@
 # What it does:
 #   - marks the server as production (/opt/vipers/profile): demo account repair, demo reset and demo expiry refuse to run,
 #     and the guard keeps only the container self-heal;
+#   - switches the demo schedules off (expiry, public-demo wipe, visitor reset) and the nightly backup on, verified;
 #   - retires every public demo account and proves that none of the demo or default passwords sign in;
 #   - restores a production password policy (min 10 characters, letters and digits, not the username);
 #   - restarts "Close Stale Visits Task" (paused for the demo);
@@ -32,7 +33,19 @@ omrs_auth superman "$OPENMRS_OWNER_PASSWORD" "$API" || { echo "owner account can
 
 # 1. production marker first: from now on no demo tooling runs, even if a later step fails
 echo production > /opt/vipers/profile; chmod 644 /opt/vipers/profile
-systemctl disable --now vipers-expiry.timer >/dev/null 2>&1 || true
+# demo schedules off for good (expiry, public-demo wipe and visitor reset); nightly backups on - verified, because a
+# converted public demo had them switched off
+systemctl disable --now vipers-expiry.timer vipers-wipe.timer vipers-wipe.path >/dev/null 2>&1 || true
+for u in vipers-expiry.timer vipers-wipe.timer vipers-wipe.path; do
+  ! systemctl is-active --quiet "$u" || { echo "$u still active"; exit 1; }
+done
+if [ -f /etc/systemd/system/vipers-backup.timer ]; then
+  systemctl enable --now vipers-backup.timer >/dev/null 2>&1
+  [ "$(systemctl is-enabled vipers-backup.timer)" = enabled ] && systemctl is-active --quiet vipers-backup.timer || { echo "nightly backup timer not active"; exit 1; }
+  echo "nightly backup: on ($(systemctl show -p NextElapseUSecRealtime --value vipers-backup.timer))"
+else
+  echo "nightly backup timer not installed: run 08-install-ops.sh, then this script again"; exit 1
+fi
 
 # 2. retire the public demo accounts, then prove that no public or default password works
 for un in demo.reception demo.doctor demo.lab demo.cashier demo.admin demo.nurse; do
@@ -80,15 +93,16 @@ rm -f /tmp/vipers-prod-crater.err
 
 # 6. web layer: no free-text AI, no trial portal, no role cards
 EE=/opt/vipers/edge/edge.env
-sed -i -e '/^AI_ALLOW_FREE_TEXT=/d' -e '/^TRIAL_PORTAL=/d' "$EE"
+sed -i -e '/^AI_ALLOW_FREE_TEXT=/d' -e '/^TRIAL_PORTAL=/d' -e '/^DEMO_RESET_ENABLED=/d' "$EE"
 [ -n "$(tail -c1 "$EE")" ] && echo >> "$EE"
-printf 'AI_ALLOW_FREE_TEXT=false\nTRIAL_PORTAL=false\n' >> "$EE"
+printf 'AI_ALLOW_FREE_TEXT=false\nTRIAL_PORTAL=false\nDEMO_RESET_ENABLED=false\n' >> "$EE"
 jq -nc --arg h "$HOSPITAL" '{mode:"production", hospital:$h}' > /opt/vipers/edge/addons/public/site.json
 chmod 644 /opt/vipers/edge/addons/public/site.json
 (cd /opt/vipers/bahmni-docker/bahmni-lite && vipers dc up -d --force-recreate vipers-addons >/dev/null 2>&1)
 sleep 5
 [ "$(docker exec bahmni-lite-vipers-addons-1 printenv AI_ALLOW_FREE_TEXT)" = false ] || { echo "free-text AI still on"; exit 1; }
 [ "$(docker exec bahmni-lite-vipers-addons-1 printenv TRIAL_PORTAL)" = false ] || { echo "trial portal still on"; exit 1; }
+[ "$(docker exec bahmni-lite-vipers-addons-1 printenv DEMO_RESET_ENABLED)" = false ] || { echo "visitor reset still on"; exit 1; }
 
 trap - ERR
 echo

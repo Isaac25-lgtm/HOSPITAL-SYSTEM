@@ -18,8 +18,26 @@ async function pick(page, inputSel, query, optionText) {
   await page.waitForTimeout(1200);
 }
 
+// Two clinical cases so a second visit adds new problems instead of repeating the first.
+const CASES = {
+  malaria: {
+    dx: ['Falciparum', 'Falciparum malaria'], lab: ['Malaria', 'Rapid test for malaria'],
+    med: ['Artemether', 'Artemether 20 mg + Lumefantrine 120 mg (Tablet)'], medRe: /Artemether/i,
+    dose: '4', freq: 'Twice a day', days: '3', vitals: ['96', '97', '20', '101.3', '118', '76'],
+  },
+  followup: {
+    dx: ['Diastolic hyp', 'Diastolic hypertension'], lab: ['Fasting', 'Fasting blood glucose measurement'],
+    med: ['Amlodipine', 'Amlodipine 5 mg (Tablet)'], medRe: /Amlodipine/i,
+    dose: '1', freq: 'Once a day', days: '30', vitals: ['88', '98', '18', '98.4', '152', '96'],
+  },
+};
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 (async () => {
   const P = process.env.PATIENT;
+  const C = CASES[process.env.CASE || 'malaria'];
+  if (!C) throw new Error(`unknown CASE ${process.env.CASE}`);
+  const dxRe = new RegExp(esc(C.dx[1]), 'i'), labRe = new RegExp(esc(C.lab[1]), 'i');
   const { b, page, errors } = await browser({ width: 1366, height: 900 });
   page.on('response', r => { if (r.request().method() !== 'GET' && /openmrs\/ws/.test(r.url()) && !/auditlog|session|\/user\//.test(r.url())) console.log('  API', r.request().method(), r.status(), r.url().replace(BASE, '').slice(0, 90)); });
   try {
@@ -35,18 +53,18 @@ async function pick(page, inputSel, query, optionText) {
     await page.waitForSelector('#diagnoses-search', { timeout: 30000 });
     ok('Open New Consultation pad', true);
 
-    await pick(page, '#diagnoses-search', 'Falciparum', 'Falciparum malaria');   // ("malaria" alone lists only the top ~20 matches)
-    console.log('  after diagnosis:', JSON.stringify(await dumpNear(page, /malaria|primary|secondary|confirm|presum|certain/)));
-    ok('Add diagnosis "Falciparum malaria"', (await page.locator('text=Falciparum malaria').count()) > 0);
+    await pick(page, '#diagnoses-search', ...C.dx);   // a specific query: a generic one lists only the top ~20 matches
+    console.log('  after diagnosis:', JSON.stringify(await dumpNear(page, /primary|secondary|confirm|presum|certain/)));
+    ok(`Add diagnosis "${C.dx[1]}"`, (await page.locator(`text=${C.dx[1]}`).count()) > 0);
 
-    await pick(page, '#investigations-procedures-search', 'Malaria', 'Rapid test for malaria');
-    console.log('  after investigation:', JSON.stringify(await dumpNear(page, /rapid|urgent|note/)));
-    ok('Order lab investigation "Rapid test for malaria"', (await page.locator('text=Rapid test for malaria').count()) > 0);
+    await pick(page, '#investigations-procedures-search', ...C.lab);
+    console.log('  after investigation:', JSON.stringify(await dumpNear(page, /urgent|note/)));
+    ok(`Order lab investigation "${C.lab[1]}"`, (await page.locator(`text=${C.lab[1]}`).count()) > 0);
 
-    await pick(page, '#medication-search', 'Artemether', 'Artemether 20 mg + Lumefantrine 120 mg (Tablet)');
+    await pick(page, '#medication-search', ...C.med);
     await shot(page, 'wf-doc-2-medication-row');
     console.log('  medication controls:', JSON.stringify(await dumpNear(page, /dos|unit|freq|route|durat|instruct|stat|prn|tablet|day/)));
-    ok('Add medication row "Artemether/Lumefantrine 20/120 mg"', (await page.locator('text=/Artemether 20 mg/').count()) > 0);
+    ok(`Add medication row "${C.med[1]}"`, (await page.locator(`text=${C.med[1].split(' (')[0]}`).count()) > 0);
 
     // dropdown helper: Carbon/downshift toggle button identified by its current text
     const choose = async (btnText, optText) => {
@@ -59,11 +77,11 @@ async function pick(page, inputSel, query, optionText) {
       await page.waitForTimeout(500);
     };
     await choose('Select Certainty', 'Confirmed');
-    const dose = page.locator('input[id^="medication-dosage-input"]').first(); await dose.fill('4');
+    const dose = page.locator('input[id^="medication-dosage-input"]').first(); await dose.fill(C.dose);
     await choose('Dosage Unit', 'Tablet');
-    await choose('Frequency', 'Twice a day');
-    const dur = page.locator('input[id^="medication-duration-input"]').first(); await dur.fill('3');
-    ok('Complete prescription details (4 tablets, twice a day, 3 days, oral)', true);
+    await choose('Frequency', C.freq);
+    const dur = page.locator('input[id^="medication-duration-input"]').first(); await dur.fill(C.days);
+    ok(`Complete prescription details (${C.dose} tablet(s), ${C.freq.toLowerCase()}, ${C.days} days)`, true);
     await shot(page, 'wf-doc-3-pad');
 
     // Vitals via the pinned form
@@ -71,7 +89,7 @@ async function pick(page, inputSel, query, optionText) {
     // the form's labels are not linked to inputs; fill the six numeric fields in on-screen order
     await page.locator('text=Pulse (beats/min)').waitFor({ timeout: 20000 });
     const nums = page.locator('input[type=number]:visible');
-    const vals = ['96', '97', '20', '101.3', '118', '76']; // pulse, SpO2, RR, temp (F), systolic, diastolic
+    const vals = C.vitals; // pulse, SpO2, RR, temp (F), systolic, diastolic
     console.log('  numeric inputs in Vitals form:', await nums.count());
     for (let i = 0; i < vals.length; i++) await nums.nth(i).fill(vals[i]);
     await shot(page, 'wf-doc-4-vitals');
@@ -92,10 +110,10 @@ async function pick(page, inputSel, query, optionText) {
     await page.waitForTimeout(6000);
     for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 700); await page.waitForTimeout(300); }
     const body = await page.innerText('body');
-    ok('Reopened record: dashboard shows diagnosis', /Falciparum malaria/i.test(body));
-    ok('Reopened record: dashboard shows lab order', /Rapid test for malaria/i.test(body));
-    ok('Reopened record: dashboard shows medication', /Artemether/i.test(body));
-    ok('Reopened record: dashboard shows vitals', /96/.test(body));
+    ok('Reopened record: dashboard shows diagnosis', dxRe.test(body));
+    ok('Reopened record: dashboard shows lab order', labRe.test(body));
+    ok('Reopened record: dashboard shows medication', C.medRe.test(body));
+    ok('Reopened record: dashboard shows vitals', body.includes(C.vitals[0]));
     await page.screenshot({ path: '/t/out/wf-doc-6-dashboard-after.png', fullPage: true });
     // persistence check through the API, using the doctor's own session
     const api = await page.evaluate(async p => {
@@ -111,10 +129,14 @@ async function pick(page, inputSel, query, optionText) {
       return { obs: vals, conditions: names(cond), serviceRequests: names(sr), medications: names(mr), diagnoses: (Array.isArray(diag) ? diag : []).map(d => d.codedAnswer && d.codedAnswer.name) };
     }, P);
     console.log('  API:', JSON.stringify(api));
-    ok('Persisted: vitals observations', api.obs.filter(v => /Pulse=96|Systolic.*=118|Diastolic.*=76|Temperature.*=101.3|Respiratory.*=20/i.test(v)).length >= 4, api.obs.slice(0, 8).join('; '));
-    ok('Persisted: lab order', api.serviceRequests.some(n => /malaria/i.test(n)), api.serviceRequests.join('; '));
-    ok('Persisted: medication order', api.medications.some(n => /Artemether/i.test(n)), api.medications.join('; '));
-    ok('Persisted: diagnosis', [...api.conditions, ...api.diagnoses].some(n => /malaria/i.test(n || '')), [...api.conditions, ...api.diagnoses].join('; '));
+    const [pu, , rr, te, sy, di] = C.vitals;
+    const hit = re => api.obs.some(v => re.test(v));
+    const vitalsSeen = [new RegExp(`Pulse=${pu}$`, 'i'), new RegExp(`Systolic.*=${sy}$`, 'i'), new RegExp(`Diastolic.*=${di}$`, 'i'),
+      new RegExp(`Temperature.*=${esc(te)}$`, 'i'), new RegExp(`Respiratory.*=${rr}$`, 'i')].filter(hit).length;
+    ok('Persisted: vitals observations', vitalsSeen >= 4, `${vitalsSeen}/5; ` + api.obs.slice(0, 8).join('; '));
+    ok('Persisted: lab order', api.serviceRequests.some(n => labRe.test(n)), api.serviceRequests.join('; '));
+    ok('Persisted: medication order', api.medications.some(n => C.medRe.test(n)), api.medications.join('; '));
+    ok('Persisted: diagnosis', [...api.conditions, ...api.diagnoses].some(n => dxRe.test(n || '')), [...api.conditions, ...api.diagnoses].join('; '));
     console.log('RESULTS', JSON.stringify(R));
   } catch (e) {
     ok('Unexpected error', false, e.message.split('\n')[0]);

@@ -37,6 +37,11 @@ for v in $RESTORE_VOLS; do
   docker run --rm -v bahmni-lite_$v:/v -v "$D":/b:ro alpine:3 sh -c "find /v -mindepth 1 -delete && tar -xzf /b/$v.tgz -C /v"
 done
 trap - ERR
+# a saved demo history ends on the day it was saved: move all its dates forward so it ends yesterday and the live demo
+# starts on an empty "today" (no-op for a database without demo history; done while OpenMRS and billing are stopped)
+# (each database moves in one transaction with its own anchor; a failure is reported as an incomplete restore below,
+# after the services are back, so the next reset - which restores the saved copy again - starts from a clean state)
+RF=0; python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
 vipers up >/dev/null
 # the web proxies (Bahmni's and Crater's nginx) were not stopped and still hold the internal addresses they resolved when
 # they started; the services restarted above may have new ones (found by the 29 Oct restore drill: /openmrs reached
@@ -50,4 +55,5 @@ W=(-sk -m 120 -o /dev/null -u "superman:$OPENMRS_OWNER_PASSWORD")
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/bahmni/terminologies/concepts?limit=20&locale=en&term=malaria" || true
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/patient?q=test&v=default" || true
 if curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "ready: OpenMRS answering"
-else echo "WARNING: OpenMRS not answering yet - check with: vipers health"; fi
+  [ "$RF" = 0 ] || { echo "RESTORE INCOMPLETE: '$NAME' restored and running, but the demo history dates were not rolled forward"; exit 1; }
+else echo "RESTORE NOT CONFIRMED: data imported but OpenMRS is not answering - check with: vipers health"; exit 1; fi

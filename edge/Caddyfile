@@ -45,6 +45,8 @@
 		not path_regexp \.(?:js|mjs|css|json|map|png|jpe?g|gif|svg|ico|woff2?|ttf|eot|otf|pdf)$
 	}
 	replace @page {
+		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
+		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
 		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css\"><script defer src=\"/vipers-assets/vipers.js\"></script></head>"
 	}
 	# The older Bahmni apps fetch their own index.html in the background (Accept: */*) and the browser later reuses that
@@ -55,6 +57,8 @@
 		not header Accept *text/html*
 	}
 	replace @doc {
+		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
+		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
 		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css\"><script defer src=\"/vipers-assets/vipers.js\"></script></head>"
 	}
 }
@@ -73,6 +77,14 @@
 	handle /vipers-assets/* {
 		reverse_proxy vipers-addons:8080
 	}
+	# background video clips (scripts/13-media.sh): served by Caddy itself for range requests (iPhone Safari needs them)
+	handle /vipers-media/* {
+		uri strip_prefix /vipers-media
+		root * /srv/media
+		header Cache-Control "public, max-age=2592000"
+		header /fonts/* Access-Control-Allow-Origin "*"
+		file_server
+	}
 	# hospital trial portal (open an account / log in); on hospital servers it redirects to their own sign-in
 	handle /vipers-trial* {
 		reverse_proxy vipers-addons:8080
@@ -90,6 +102,14 @@ Disallow: /" 200
 		handle /vipers-ai/* {
 			reverse_proxy vipers-addons:8080
 		}
+		# Biostatistics page, and its data under /openmrs so that the browser sends its OpenMRS session (cookie path
+		# /openmrs) for the add-on to check
+		handle /vipers-stats* {
+			reverse_proxy vipers-addons:8080
+		}
+		handle /openmrs/vipers-stats/* {
+			reverse_proxy vipers-addons:8080
+		}
 		# Replace upstream favicons with the VIPERS mark
 		@favicon path /favicon.ico /bahmni/favicon.ico /bahmni-v2/favicon.ico
 		handle @favicon {
@@ -104,6 +124,58 @@ Disallow: /" 200
 		# Lab Entry only renders at /lab/home; its own /lab -> /lab/home hop leaves a blank /lab/ in history
 		@labroot path /lab /lab/
 		redir @labroot /lab/home 302
+		# optional upstream files: Bahmni asks for custom form/attribute conditions, a reports translation file and an
+		# offline-theme stylesheet on every screen. They are always fetched from Bahmni first - a hospital's own files are
+		# served as they are - and only a 404 (file not installed) is answered with an empty file instead of an error.
+		@optionalJs path /implementation_config/openmrs/apps/clinical/formConditions.js /implementation_config/openmrs/apps/registration/attributesConditions.js /bahmni_config/openmrs/apps/registration/attributesConditions.js
+		handle @optionalJs {
+			reverse_proxy https://proxy:443 {
+				header_up Host {host}
+				header_up X-Forwarded-Proto https
+				transport http {
+					tls_insecure_skip_verify
+				}
+				@missing status 404
+				handle_response @missing {
+					header Content-Type "text/javascript; charset=utf-8"
+					respond 200 {
+						body "/* no custom conditions installed */"
+					}
+				}
+			}
+		}
+		@optionalCss path /bahmni/components/offline/themes/*
+		handle @optionalCss {
+			reverse_proxy https://proxy:443 {
+				header_up Host {host}
+				header_up X-Forwarded-Proto https
+				transport http {
+					tls_insecure_skip_verify
+				}
+				@missing status 404
+				handle_response @missing {
+					header Content-Type "text/css; charset=utf-8"
+					respond 200 {
+						body "/* no theme stylesheet installed */"
+					}
+				}
+			}
+		}
+		@optionalJson path /bahmni_config/openmrs/i18n/reports/locale_en.json
+		handle @optionalJson {
+			reverse_proxy https://proxy:443 {
+				header_up Host {host}
+				header_up X-Forwarded-Proto https
+				transport http {
+					tls_insecure_skip_verify
+				}
+				@missing status 404
+				handle_response @missing {
+					header Content-Type "application/json; charset=utf-8"
+					respond "{}" 200
+				}
+			}
+		}
 		handle {
 			import vipers_cache
 			import vipers_inject
