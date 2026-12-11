@@ -24,9 +24,13 @@ const dump = (page, re) => page.evaluate(src => {
     ok('Cashier login to billing (Crater)', true, `${Date.now() - tl} ms`);
     await shot(page, 'wf-bill-1-dashboard');
 
+    // the Customers list is paged and sorted, so look the patient up with Crater's own search
     await page.goto(BILL + '/admin/customers', { waitUntil: 'domcontentloaded' });
-    await page.locator(`text=${LAST}`).first().waitFor({ timeout: 20000 });
-    ok('Patient registered in VIPERS HOSPITAL appears as billing customer (auto-sync)', true, LAST);
+    await page.waitForTimeout(1500);
+    const found = await page.evaluate(last => fetch('/api/v1/customers?search=' + encodeURIComponent(last),
+      { headers: { Accept: 'application/json', company: '1' }, credentials: 'same-origin' })
+      .then(r => r.json()).then(j => (j.data || []).map(c => c.name)), LAST);
+    ok('Patient registered in VIPERS HOSPITAL appears as billing customer (auto-sync)', found.some(n => n.indexOf(LAST) >= 0), found.slice(0, 3).join(', '));
 
     await page.goto(BILL + '/admin/invoices/create', { waitUntil: 'domcontentloaded' });
     await page.locator('button:has-text("New Customer")').first().click();
@@ -69,6 +73,13 @@ const dump = (page, re) => page.evaluate(src => {
     await page.goto(`${BILL}/admin/payments/${id}/create`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(3000);
     console.log('  payment form:', JSON.stringify(await dump(page, /Payment|Amount|Mode|Cash|Invoice|Save/)));
+    // stock Crater left the Customer box looking empty here for any customer past the first page of the list
+    const custShown = await page.waitForFunction(last => {
+      const l = [...document.querySelectorAll('label')].find(x => /^\s*Customer/.test(x.textContent));
+      const g = l && l.parentElement && l.parentElement.parentElement;
+      return g && g.innerText.indexOf(last) >= 0;
+    }, LAST, { timeout: 8000 }).then(() => true).catch(() => false);
+    ok('"Record Payment" form shows the patient in the Customer box', custShown, LAST);
     const mode = page.locator('text=/Select Payment Mode|Payment Mode/i').first();
     if (await mode.count()) { await mode.click().catch(() => {}); await page.locator('text=/^Cash$/').first().click().catch(() => {}); }
     await shot(page, 'wf-bill-4-payment-form');

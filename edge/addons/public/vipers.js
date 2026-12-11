@@ -20,6 +20,103 @@
   // keep this file ASCII-only (Windows tools have re-encoded literal symbols before)
   var TIMES = String.fromCharCode(215), ELLIPSIS = String.fromCharCode(8230);
   var BILLING = /^billing\./.test(location.hostname);
+  // billing.X always pairs with demo.X (03-edge.sh): the way back from Billing to the hospital system
+  var HOSPITAL_HOME = location.protocol + '//' + location.host.replace(/^billing\./, 'demo.') + '/bahmni-v2/home/';
+  // Billing sign-ins live in Crater's database: the nightly demo reset (and 24 minutes without use) ends them, and
+  // Crater then only shows "Unauthenticated" on every screen. Send the person to the Billing sign-in instead.
+  var signingOut = false;   // a deliberate Sign out: its own 401 is not an "ended session"
+  var billingBusy = 0;      // the Billing app's requests still running
+  if (BILLING) billingSessionWatch();
+  function billingInside() { return /^\/admin(\/|$)/.test(location.pathname); }
+  function billingSessionWatch() {
+    var gone = false;
+    function ended() {
+      if (gone || signingOut || !billingInside()) return;
+      gone = true;
+      try { sessionStorage.setItem('vipers.billingEnded', '1'); } catch (e) {}
+      location.replace('/login');
+    }
+    function api(u) {
+      try { var x = new URL(u, location.href); return x.origin === location.origin && /^\/(api\/v1|auth)\//.test(x.pathname) && !/\/auth\/login/.test(x.pathname); }
+      catch (e) { return false; }
+    }
+    var open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) { this.vpApi = api(u); return open.apply(this, arguments); };
+    XMLHttpRequest.prototype.send = function () {
+      // while signing out, the app's own requests are held back: one still running when the sign-out lands would
+      // write the signed-in session back (Crater keeps sessions in its database)
+      if (this.vpApi && signingOut && !this.vpOwn) return;
+      if (this.vpApi) {
+        billingBusy++;
+        this.addEventListener('loadend', function () { billingBusy--; });
+        this.addEventListener('load', function () { if (this.status === 401) ended(); });
+      }
+      return send.apply(this, arguments);
+    };
+    if (window.fetch) {
+      var f = window.fetch;
+      window.fetch = function (input) {
+        var u = typeof input === 'string' ? input : input && input.url;
+        if (!api(u)) return f.apply(this, arguments);
+        if (signingOut) return new Promise(function () {});
+        billingBusy++;
+        var p = f.apply(this, arguments);
+        p.then(function (r) { billingBusy--; if (r.status === 401) ended(); }, function () { billingBusy--; });
+        return p;
+      };
+    }
+    // Crater's own Logout (user menu) takes the same careful way out as the Sign out button
+    document.addEventListener('click', function (e) {
+      var t = e.target && e.target.closest && e.target.closest('a, button, li, div');
+      if (t && billingInside() && /^\s*log\s?out\s*$/i.test(t.textContent || '')) {
+        e.preventDefault(); e.stopPropagation();
+        if (!signingOut) billingSignOut();
+      }
+    }, true);
+    // the page may have asked (and been refused) before this script ran: ask once more ourselves
+    if (billingInside()) {
+      var x = new XMLHttpRequest();
+      x.open('GET', '/api/v1/auth/check');
+      x.setRequestHeader('Accept', 'application/json');
+      x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+      x.send();
+    }
+  }
+  var OUT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z"/></svg>';
+  // Crater's sign-out is hidden in the user picture's menu: the same request as its Logout item, from a visible button
+  function billingSignOut() {
+    store.set('billingIn', '');
+    signingOut = true;
+    var btn = root && root.querySelector('.vp-signout-btn');
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+    function req(method, url, done) {
+      var m = /(?:^|;\s*)XSRF-TOKEN=([^;]+)/.exec(document.cookie), x = new XMLHttpRequest();
+      x.vpOwn = true;
+      x.open(method, url);
+      x.setRequestHeader('Accept', 'application/json');
+      x.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+      if (m) x.setRequestHeader('X-XSRF-TOKEN', decodeURIComponent(m[1]));
+      x.onloadend = function () { done(x.status); };
+      x.send();
+    }
+    // a Billing request still in flight can write the signed-in session back after the sign-out (sessions are kept
+    // in the database): ask again, and repeat the sign-out until the server confirms it
+    function attempt(n) {
+      req('POST', '/auth/logout', function () {
+        req('GET', '/api/v1/auth/check', function (st) {
+          if (st === 200 && n < 4) return setTimeout(function () { attempt(n + 1); }, 500);
+          location.replace('/login');
+        });
+      });
+    }
+    // first let the requests already running finish (at most 6 seconds)
+    var waited = 0;
+    (function settle() {
+      if (billingBusy > 0 && waited < 6000) { waited += 100; return setTimeout(settle, 100); }
+      attempt(1);
+    })();
+  }
+  var BACK_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg>';
   var store = {
     get: function (k) { try { return localStorage.getItem('vipers.' + k); } catch (e) { return null; } },
     set: function (k, v) { try { localStorage.setItem('vipers.' + k, v); } catch (e) {} }
@@ -65,7 +162,7 @@
     if (/^\/lab/.test(p)) return /\/lab\/patient\//.test(p) ? 'lab-results' : 'lab-queue';
     if (/^\/appointments/.test(p)) return /\/admin/.test(h) ? 'admin' : 'appointments';
     if (/\/bahmni\/document-upload|\/bahmni\/patient-documents/.test(p)) return 'documents';
-    if (/\/bahmni\/adt/.test(p)) return 'adt';
+    if (/\/bahmni\/adt/.test(p)) return /\/bed$/.test(h) ? 'adt-bed' : 'adt';
     if (/\/bahmni\/orders/.test(p)) return 'orders';
     if (/\/bahmni\/admin|\/openmrs\/admin|\/implementer-interface/.test(p)) return 'admin';
     if (/\/bahmnireports|\/bahmni\/reports/.test(p)) return 'reports';
@@ -226,7 +323,14 @@
     // evening mode switch sits in the top bar of every screen (fixed, so it works on every module's header)
     var themeBtn = el('button', { class: 'vp-topswitch vp-theme-btn', type: 'button', role: 'switch', onclick: toggleTheme });
     root.appendChild(themeBtn);
-    root.appendChild(el('div', { class: 'vp-fabs' }, [helpBtn, aiBtn]));
+    var homeBtn = null, outBtn = null;
+    if (BILLING) {
+      homeBtn = el('a', { class: 'vp-fab vp-home-btn', href: HOSPITAL_HOME, title: 'Back to ' + BRAND + ' (patients, clinic, wards)', 'aria-label': 'Back to ' + BRAND });
+      homeBtn.innerHTML = BACK_ICON + '<span>Hospital</span>';
+      outBtn = el('button', { class: 'vp-fab vp-signout-btn', type: 'button', title: 'Sign out of Billing', 'aria-label': 'Sign out of Billing', onclick: billingSignOut });
+      outBtn.innerHTML = OUT_ICON + '<span>Sign out</span>';
+    }
+    root.appendChild(el('div', { class: 'vp-fabs' }, [homeBtn, outBtn, helpBtn, aiBtn]));
     paintThemeBtn(themeBtn);
     placeThemeSwitch();
     root.appendChild(helpPanel);
@@ -236,23 +340,57 @@
   }
   // If the page has a fixed/sticky action bar along the bottom (e.g. the consultation pad's
   // Cancel | Done bar), lift the VIPERS buttons, badge and panels above it so they never cover it.
+  // the buttons stay fully visible; they step back only while an open dropdown list actually runs underneath them
+  function fabsUnderList() {
+    var fabs = root && root.querySelector('.vp-fabs');
+    if (!fabs) return;
+    var f = fabs.getBoundingClientRect(), hit = false;
+    var lists = document.querySelectorAll('.cds--list-box--expanded .cds--list-box__menu, .bx--list-box--expanded .bx--list-box__menu, .bx--dropdown--open .bx--dropdown-list, [role=listbox]');
+    for (var i = 0; i < lists.length && !hit; i++) {
+      if (root.contains(lists[i])) continue;
+      var r = lists[i].getBoundingClientRect();
+      if (r.width && r.height && !(r.right <= f.left || f.right <= r.left || r.bottom <= f.top || f.bottom <= r.top)) hit = true;
+    }
+    root.classList.toggle('vp-under-list', hit);
+  }
+  // an action bar stays at the bottom: either pinned there, or the end of a page/panel with nothing more below it.
+  // A card that merely reaches the window's bottom edge while more of the page lies below is not one.
+  function pinned(n) {
+    var a, se = document.scrollingElement || document.documentElement;
+    for (a = n; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      var cs = getComputedStyle(a);
+      if (cs.position === 'fixed' || cs.position === 'sticky') return true;
+      if (/auto|scroll/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 2 && a.scrollTop + a.clientHeight < a.scrollHeight - 2) return false;
+    }
+    return se.scrollHeight - window.innerHeight - window.scrollY <= 2;
+  }
   function liftAboveBottomBars() {
-    var lift = 0, w = window.innerWidth, h = window.innerHeight;
+    var lift = 0, barLeft = Infinity, w = window.innerWidth, h = window.innerHeight;
     [[w - 40, h - 8], [w - 160, h - 8], [200, h - 8]].forEach(function (pt) {
       var stack = document.elementsFromPoint ? document.elementsFromPoint(pt[0], pt[1]) : [];
-      for (var i = 0; i < stack.length; i++) {
+      // look a few layers down: a fixed footer inside a fixed, scrolling panel can be listed after that panel
+      for (var i = 0, seen = 0, found = false; i < stack.length && !found && seen < 4; i++) {
         var n = stack[i];
         if (n === document.documentElement || n === document.body || (root && root.contains(n)) || n.id === 'vipers-spacer') continue;
+        seen++;
         // a short element flush with the window bottom that is (or holds) a button = an action bar
         for (var a = n; a && a !== document.body; a = a.parentElement) {
           var r = a.getBoundingClientRect();
           if (r.height >= 140) break;
-          if (r.height > 0 && Math.abs(r.bottom - h) <= 3 && (a.matches('button,a,[role=button]') || a.querySelector('button,a,[role=button]'))) {
+          if (r.height > 0 && Math.abs(r.bottom - h) <= 3 && (a.matches('button,a,[role=button]') || a.querySelector('button,a,[role=button]')) && pinned(a)) {
             lift = Math.max(lift, Math.round(h - r.top));
+            // the whole bar, not just the button under the point: widen while the parent is still a short strip along the bottom
+            var bar = a;
+            while (bar.parentElement && bar.parentElement !== document.body) {
+              var pr = bar.parentElement.getBoundingClientRect();
+              if (pr.height >= 140 || Math.abs(pr.bottom - h) > 3) break;
+              bar = bar.parentElement;
+            }
+            barLeft = Math.min(barLeft, bar.getBoundingClientRect().left);
+            found = true;
             break;
           }
         }
-        break;
       }
     });
     // whatever panel scrolls underneath the floating buttons gets bottom room, so its last row can scroll clear
@@ -265,7 +403,12 @@
       }
       break;
     }
-    root.style.setProperty('--vp-lift', lift + 'px');
+    // a bar that leaves room on its left (the consultation pad beside the patient's record): sit beside the bar, at the
+    // bottom, instead of floating over the form's fields above it
+    var beside = lift > 0 && lift <= 90 && barLeft >= 460 && barLeft < w - 200;
+    root.classList.toggle('vp-beside-bar', beside);
+    root.style.setProperty('--vp-side', beside ? Math.round(w - barLeft + 12) + 'px' : '14px');
+    root.style.setProperty('--vp-lift', (beside ? 0 : lift) + 'px');
     root.classList.toggle('vp-compact', lift > 0); // inside forms with an action bar: icon-only AI button
   }
   function ensureSpacer() {
@@ -762,10 +905,29 @@
   function placeThemeSwitch() {
     var b = root.querySelector('.vp-theme-btn'), fabs = root.querySelector('.vp-fabs');
     if (!b || !fabs) return;
-    // Billing: the header's right side holds the company selector and user menu, so the switch joins the ?/AI buttons
-    var narrow = window.innerWidth < 1100 || (BILLING && lastPage !== 'billing-login');
-    if (narrow && b.parentNode !== fabs) fabs.insertBefore(b, fabs.firstChild);
-    else if (!narrow && b.parentNode === fabs) root.insertBefore(b, fabs);
+    // In the newer screens' top bar the switch sits just left of the hospital selector, measured each time, and
+    // only where it is clear of the breadcrumb (in the middle of the bar it covered "Create New Patient" and patient
+    // names). Everywhere else it joins the ?/AI buttons, so it never covers a page's own controls.
+    var g = !BILLING && window.innerWidth >= 1000 && document.querySelector('.cds--header .cds--header__global');
+    var items = g ? [].filter.call(g.children, function (c) { return c.getBoundingClientRect().width > 0; }) : [];
+    if (items.length) {
+      if (b.parentNode === fabs) root.insertBefore(b, fabs);
+      b.classList.add('vp-ts-hdr');
+      var hdr = g.closest('.cds--header').getBoundingClientRect(), first = items[0].getBoundingClientRect();
+      var name = document.querySelector('.cds--header .cds--header__name'), nameEnd = name ? name.getBoundingClientRect().right : 0;
+      var left = Math.round(first.left - b.offsetWidth - 14);
+      if (left >= nameEnd + 16) {
+        b.style.left = left + 'px';
+        b.style.top = Math.round(hdr.top + (hdr.height - b.offsetHeight) / 2) + 'px';
+        return;
+      }
+    }
+    b.classList.remove('vp-ts-hdr');
+    b.style.left = ''; b.style.top = '';
+    // sign-in pages: top right is free (the pages' own rules place it there)
+    var signIn = lastPage === 'login' || lastPage === 'billing-login';
+    if (!signIn && b.parentNode !== fabs) fabs.insertBefore(b, fabs.firstChild);
+    else if (signIn && b.parentNode === fabs) root.insertBefore(b, fabs);
   }
   function toggleTheme() {
     store.set('theme', store.get('theme') === 'evening' ? 'day' : 'evening');
@@ -872,7 +1034,7 @@
     if (/^(login|home|billing-login)$/.test(id)) return 'welcome';
     if (BILLING || /^(reports|admin|documents|biostatistics)$/.test(id)) return 'office';
     if (/^lab-(queue|results)$/.test(id)) return 'lab';
-    if (id === 'adt') return 'ward';
+    if (id === 'adt' || id === 'adt-bed') return 'ward';
     if (/^(registration|registration-edit|patient-search|appointments)$/.test(id)) return 'reception';
     return 'clinical';
   }
@@ -970,6 +1132,82 @@
         if (badge) badge.title = WIPE_NOTE;
       });
   }
+  // Public demo: visitors share the demo accounts, so one visitor's new password would lock the others out of that
+  // role card (until the guard restores it). Hospital servers keep Change Password.
+  // In-Patient ward list: the button that opens a ward's bed layout is an unlabelled grid icon
+  function labelBedButtons() {
+    var bs = document.querySelectorAll('.section-title button[ng-click="toggleWardView()"]:not(.vp-bedview)');
+    for (var i = 0; i < bs.length; i++) {
+      bs[i].classList.add('vp-bedview');
+      bs[i].title = 'Show the beds in this ward';
+      bs[i].appendChild(el('span', { text: 'Beds' }));
+    }
+  }
+  function hideDemoPasswordChange() {
+    if (!RESET || (SITE && SITE.mode === 'hospital') || BILLING) return;
+    var items = document.querySelectorAll('li[role=menuitem], .cds--menu-item, header a, header button');
+    for (var i = 0; i < items.length; i++) {
+      if (/^\s*change password\s*$/i.test(items[i].textContent || '') && items[i].style.display !== 'none') {
+        var row = items[i].closest('li') || items[i];
+        // the menu puts focus on its first item when it opens; hiding a focused item closes the whole menu, so hand the
+        // focus to the next item (Logout) first
+        if (row.contains(document.activeElement)) {
+          for (var nx = row.nextElementSibling; nx; nx = nx.nextElementSibling) {
+            var f = nx.matches('[role=menuitem], button, a, [tabindex]') ? nx : nx.querySelector('[role=menuitem], button, a, [tabindex]');
+            if (f && getComputedStyle(nx).display !== 'none') { f.focus(); break; }
+          }
+        }
+        row.style.display = 'none';
+      }
+    }
+  }
+  document.addEventListener('click', function () { setTimeout(hideDemoPasswordChange, 0); setTimeout(hideDemoPasswordChange, 80); }, true);
+  if (window.MutationObserver && !BILLING) {
+    new MutationObserver(function (ms) {
+      for (var i = 0; i < ms.length; i++) for (var j = 0; j < ms[i].addedNodes.length; j++) {
+        var n = ms[i].addedNodes[j];
+        if (n.nodeType === 1 && n.matches('ul, li, [role=menu], .cds--menu') && /change password/i.test(n.textContent || '')) { hideDemoPasswordChange(); setTimeout(hideDemoPasswordChange, 30); return; }
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
+  // Lab Entry's patient search ignores Enter (only its Search button searches): make Enter search too
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !/^\/lab(\/|$)/.test(location.pathname)) return;
+    var t = e.target;
+    if (!t || t.tagName !== 'INPUT' || !/search for a patient/i.test(t.placeholder || '')) return;
+    for (var box = t.parentElement; box && box !== document.body; box = box.parentElement) {
+      var go = [].filter.call(box.querySelectorAll('button'), function (b) { return /^\s*search\s*$/i.test(b.textContent || ''); })[0];
+      // the search box takes in what was typed after a short pause: search once it has
+      if (go) { e.preventDefault(); setTimeout(function () { go.click(); }, 400); return; }
+    }
+  }, true);
+  // In-Patient: after Assign / Transfer on a bed the wards fold up and the page stayed scrolled down on empty space,
+  // out of sight of the confirmation at the top: go back up
+  document.addEventListener('click', function (e) {
+    if (!/\/bahmni\/adt/.test(location.pathname) || !e.target.closest || !e.target.closest('.bed-info a, .bed-info button')) return;
+    [700, 1600].forEach(function (ms) { setTimeout(function () { window.scrollTo({ top: 0, behavior: 'smooth' }); }, ms); });
+  }, true);
+  // Some Bahmni 2.0 screens (Patient Documents) show a "User" button with no menu behind it: clicking did nothing, so
+  // there was no way to sign out there. Give it a small menu: Home and Log out.
+  function closeUserFallback() { var m = root && root.querySelector('.vp-usermenu'); if (m) m.remove(); }
+  document.addEventListener('click', function (e) {
+    if (BILLING || !e.target.closest) return;
+    if (!e.target.closest('.vp-usermenu')) closeUserFallback();
+    var b = e.target.closest('[data-testid="global-action-user"]');
+    if (!b || b.hasAttribute('aria-expanded') || b.hasAttribute('aria-haspopup')) return;
+    e.preventDefault(); e.stopPropagation();
+    var r = b.getBoundingClientRect();
+    var out = el('button', { type: 'button', text: 'Log out', onclick: function () {
+      out.disabled = true;
+      fetch('/openmrs/ws/rest/v1/session', { method: 'DELETE', credentials: 'same-origin' }).catch(function () {})
+        .then(function () { location.href = '/bahmni/home/index.html#/login'; });
+    } });
+    var m = el('div', { class: 'vp-usermenu', role: 'menu' }, [el('a', { href: '/bahmni-v2/home/', text: 'Home' }), out]);
+    m.style.top = Math.round(r.bottom + 6) + 'px';
+    m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
+    root.appendChild(m);
+  }, true);
+  ['click', 'keyup', 'input'].forEach(function (ev) { document.addEventListener(ev, function () { setTimeout(fabsUnderList, 60); setTimeout(fabsUnderList, 300); }, true); });
   function ensureResetButton() {
     if (!RESET || (SITE && SITE.mode === 'hospital') || !document.body) return;
     // the notice sits above the role cards: every visitor passes the sign-in page, on phones too
@@ -1188,6 +1426,15 @@
       setVal(email, BILLING_ACCOUNT.u); setVal(pass, BILLING_ACCOUNT.p);
       setTimeout(function () { (form.querySelector('button[type=submit]') || form.querySelector('button')).click(); }, 50);
     }, 'Billing')], form);
+    var endedNote = null;
+    try { endedNote = sessionStorage.getItem('vipers.billingEnded'); sessionStorage.removeItem('vipers.billingEnded'); } catch (e) {}
+    // also when Crater's server itself sent the browser here (the page never loaded, so nothing above could notice)
+    if (store.get('billingIn') === '1') endedNote = '1';
+    store.set('billingIn', '');
+    if (endedNote) box.insertBefore(el('p', { class: 'vp-cards-ended', role: 'status', text: 'Your Billing session had ended (Billing signs you out after 24 minutes without use, and the demo is reset every night). Click Enter Billing as Cashier to continue.' }), box.firstChild);
+    var back = el('a', { class: 'vp-cards-back', href: HOSPITAL_HOME });
+    back.innerHTML = BACK_ICON + '<span>Back to ' + BRAND + '</span>';
+    box.appendChild(back);
     form.insertBefore(box, form.firstChild);
   }
 
@@ -1279,6 +1526,7 @@
     // page class on <html> lets the stylesheet apply phone fixes to specific screens only
     if (lastPage) document.documentElement.classList.remove('vp-page-' + lastPage);
     document.documentElement.classList.add('vp-page-' + id);
+    if (BILLING && billingInside()) store.set('billingIn', '1');   // so an ended session can be explained at the sign-in
     lastPage = id;
     try { setBg(id); } catch (e) {}
     spinSince = 0; spinDismissed = false;   // a new screen gets its own 25 s
@@ -1290,6 +1538,90 @@
       setTimeout(function () { startTour(false); }, 800);
       setTimeout(function () { (window.requestIdleCallback || function (f) { f(); })(warmModules); }, 4000);
     }
+  }
+
+  // Billing "New Payment" form (stock Crater bugs, fixed through Crater's own Vue stores):
+  // 1. Opened from an invoice ("Record Payment"), the Customer box looked empty: its option list holds only the
+  //    first page of customers, so a patient further down the list has no label. We add the chosen customer to
+  //    that list and show its name.
+  // 2. Re-picking the same customer emptied the Invoice list for good (Crater clears it, but only reloads when the
+  //    customer changes). We reload it.
+  var payFix = { path: '', tries: 0 };
+  function craterParts() {
+    var app = document.body && document.body.__vue_app__;
+    var pinia = app && app.config && app.config.globalProperties && app.config.globalProperties.$pinia;
+    if (!pinia || !pinia._s) return null;
+    var ps = pinia._s.get('payment'), cs = pinia._s.get('customer');
+    if (!ps || !cs || !ps.currentPayment) return null;
+    var found = [];
+    (function walk(v, d) {
+      if (!v || d > 400) return;
+      if (v.component) {
+        var c = v.component;
+        if (c.proxy && typeof c.proxy.refreshOptions === 'function') found.push(c);
+        walk(c.subTree, d + 1);
+      }
+      if (v.suspense && v.suspense.activeBranch) walk(v.suspense.activeBranch, d + 1);
+      if (Array.isArray(v.children)) for (var i = 0; i < v.children.length; i++) walk(v.children[i], d + 1);
+    })(document.body._vnode, 0);
+    var cust = null, inv = null;
+    found.forEach(function (c) {
+      var p = c.props || {};
+      if (typeof p.options === 'function' && p.trackBy === 'name') cust = c;
+      else if (p.trackBy === 'invoice_number') inv = c;
+    });
+    return { ps: ps, cs: cs, cp: ps.currentPayment, cust: cust, inv: inv };
+  }
+  function onPaymentForm() { return BILLING && /^\/admin\/payments\/(create|\d+\/create)\/?$/.test(location.pathname); }
+  function reloadInvoices(k) {
+    // a null-then-back change of customer_id re-runs Crater's own "fetch this customer's invoices"
+    var id = k.cp.customer_id;
+    if (!id) return;
+    k.cp.customer_id = null;
+    setTimeout(function () { if (k.cp.customer_id === null) k.cp.customer_id = id; }, 0);
+  }
+  function paymentFormFix() {
+    if (!onPaymentForm()) { payFix.path = ''; return; }
+    var k = craterParts();
+    if (!k) return;
+    if (!k.cs.vpWrapped) {
+      var origFetch = k.cs.fetchCustomers;
+      k.cs.fetchCustomers = function (params) {
+        return origFetch.apply(this, arguments).then(function (res) {
+          try {
+            var cp = k.ps.currentPayment, id = cp && cp.customer_id, list = res && res.data && res.data.data;
+            if (onPaymentForm() && id && Array.isArray(list) && !(params && params.search) &&
+                !list.some(function (c) { return c.id == id; }) && cp.customer && cp.customer.id == id) {
+              list.unshift(Object.assign({}, cp.customer));
+            }
+          } catch (e) {}
+          return res;
+        });
+      };
+      var origNext = k.ps.getNextNumber;
+      k.ps.getNextNumber = function () {
+        var r = origNext.apply(this, arguments);
+        // Crater calls this right after the user picks a customer (and has just emptied the invoice list)
+        setTimeout(function () {
+          var n = onPaymentForm() && craterParts();
+          // only after Crater has cleared the invoice: a reload with an invoice chosen would add its amount twice
+          // to the most that may be paid
+          if (!n || !n.inv || !n.cp.customer_id || n.cp.invoice_id) return;
+          var opts = n.inv.props.options;
+          if (!n.inv.props.loading && Array.isArray(opts) && opts.length === 0) reloadInvoices(n);
+        }, 80);
+        return r;
+      };
+      k.cs.vpWrapped = true;
+    }
+    if (payFix.path !== location.pathname) { payFix.path = location.pathname; payFix.tries = 0; }
+    var c = k.cust, id = k.cp.customer_id;
+    if (!c || !id || !k.cp.customer || k.cp.customer.id != id) return;
+    var px = c.proxy, iv = px.iv;
+    if (iv && iv.id == id) return;                       // the name already shows
+    var opt = (px.extendedOptions || []).filter(function (o) { return o.id == id; })[0];
+    if (opt) { try { c.setupState.iv = opt; } catch (e) {} return; }
+    if (payFix.tries < 3) { payFix.tries++; px.refreshOptions(); }   // our fetch wrapper adds the customer
   }
 
   function start() {
@@ -1316,7 +1648,7 @@
     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
     window.addEventListener('hashchange', onRoute);
     document.addEventListener('error', avatarFallback, true);   // image load errors do not bubble: capture phase
-    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); ensureResetButton(); try { upgradeIcons(); homeDashboard(); ensureStatsTile(); hideUnusedPanels(); cleanLabels(); } catch (e) {} liftAboveBottomBars(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); }, 700);
+    setInterval(function () { onRoute(); spinWatch(); placeThemeSwitch(); ensureDeleteButton(); ensureResetButton(); hideDemoPasswordChange(); labelBedButtons(); try { upgradeIcons(); homeDashboard(); ensureStatsTile(); hideUnusedPanels(); cleanLabels(); } catch (e) {} liftAboveBottomBars(); fabsUnderList(); demoLogin(); adtDiagnoses(); markSecondaryButtons(); try { paymentFormFix(); } catch (e) {} }, 700);
     window.addEventListener('resize', liftAboveBottomBars); // SPA routes that don't fire hashchange
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePanels(); });
   }

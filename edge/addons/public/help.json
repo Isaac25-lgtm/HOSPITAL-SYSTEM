@@ -293,6 +293,19 @@
         "How do I move a patient to another ward?"
       ]
     },
+    "adt-bed": {
+      "title": "Choose a bed",
+      "tip": "Open a ward, click a free (green) bed, then click Assign. Peach beds are taken; dashed spaces have no bed.",
+      "steps": [
+        "Click a ward's name to open its bed layout.",
+        "Green beds are free, peach beds are taken, dashed spaces have no bed.",
+        "Click a free bed, then click Assign. The ward's free-bed count drops by one."
+      ],
+      "examples": [
+        "How do I assign a bed?",
+        "How do I move a patient to another bed?"
+      ]
+    },
     "biostatistics": {
       "title": "Biostatistics",
       "tip": "Hospital-wide clinical and operational analysis. Choose Daily, Weekly, Monthly or Quarterly at the top; every section has a written Analysis, charts with a Table button, and 'How to read this section'.",
@@ -483,7 +496,7 @@
         "Click New Customer and pick the patient (patients registered in VIPERS HOSPITAL appear automatically).",
         "Click the Items box and type to search the price list, e.g. consult or malaria; prices are in UGX.",
         "Use Add New Item for more lines; the total updates automatically.",
-        "Click Save Invoice. To take payment, use the ... menu > Record Payment."
+        "Click Save Invoice. To take payment, click Mark as sent, then Record Payment."
       ]
     },
     {
@@ -493,7 +506,7 @@
         "billing",
         "billing-invoices"
       ],
-      "a": "In Billing, open the invoice and use the ... menu > Record Payment (or Payments > New Payment). Choose the payment mode (Cash, Mobile Money, Bank Transfer...), check the amount and click Save Payment. The receipt opens straight away."
+      "a": "In Billing, open the invoice, click Mark as sent (a new invoice is a draft), then click Record Payment (or use Payments > New Payment). Choose the payment mode (Cash, Mobile Money, Bank Transfer...), check the amount and click Save Payment. The receipt opens straight away."
     },
     {
       "q": "How do I print a receipt?",

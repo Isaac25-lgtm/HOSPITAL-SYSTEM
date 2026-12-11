@@ -47,7 +47,7 @@
 	replace @page {
 		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
 		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
-		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css\"><script defer src=\"/vipers-assets/vipers.js\"></script></head>"
+		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261211\"><script defer src=\"/vipers-assets/vipers.js?v=20261211\"></script></head>"
 	}
 	# The older Bahmni apps fetch their own index.html in the background (Accept: */*) and the browser later reuses that
 	# cached copy for the real page visit, which then lacked the VIPERS layer. Pages ending in .html or / are always
@@ -59,7 +59,7 @@
 	replace @doc {
 		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
 		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
-		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css\"><script defer src=\"/vipers-assets/vipers.js\"></script></head>"
+		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261211\"><script defer src=\"/vipers-assets/vipers.js?v=20261211\"></script></head>"
 	}
 }
 

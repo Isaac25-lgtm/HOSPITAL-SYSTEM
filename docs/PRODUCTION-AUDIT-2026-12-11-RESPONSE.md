@@ -29,6 +29,10 @@ The review's verdict still applies: **hold release for real patient records.** T
 - **Generator robustness (found in the first full run).** Billing now paces itself under Crater's 180 requests a minute and waits out HTTP 429. Customers that the sync service dropped are added the way the service adds them. A repeat prescription stops the patient's still-running course of the same drug first, because OpenMRS refuses two active orders for one drug. `unit-ops.py` check (8) covers all three. The history was regenerated with 0 errors (see the handoff).
 - **Baseline guard.** The history baseline is saved only if no clinical or billing record is dated today. Generated records are all dated yesterday or earlier, so a visitor's record can never become part of the saved demo.
 
+## After commit `c63bae0`
+
+The owner's own testing of the live demo found usability problems: Billing sign-out, the Record Payment form, floating buttons over form fields, the visibility of Ask Vipers AI, and others. They are fixed in the overlay (`edge/addons/public/`) and listed, with their checks, in section 6a of [CODEX-HANDOFF-2026-12-11.md](CODEX-HANDOFF-2026-12-11.md). None of them changes the findings above.
+
 ## Verification
 
 Run the commands below. The results of the current run are in [CODEX-HANDOFF-2026-12-11.md](CODEX-HANDOFF-2026-12-11.md).

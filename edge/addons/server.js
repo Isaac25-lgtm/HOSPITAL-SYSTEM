@@ -429,11 +429,14 @@ function serveStatic(req, res, rel) {
   if (!p.startsWith(PUBLIC_DIR)) return send(res, 404, 'not found', 'text/plain');
   fs.stat(p, (serr, st) => {
     if (serr || !st.isFile()) return send(res, 404, 'not found', 'text/plain');
-    // validator: the browser keeps its copy and only re-checks it (304 = "unchanged", no body); within 5 minutes it
-    // does not ask at all, and for a day after that it shows the cached copy at once while checking in the background
+    // validator: the browser keeps its copy and only re-checks it (304 = "unchanged", no body). The layer's code and
+    // texts are re-checked on every page load, so a fix reaches every open browser at its next load (with a stale
+    // copy allowed, people saw yesterday's screens after an update); pictures may be reused for 5 minutes, then for a
+    // day while being re-checked in the background
     const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const code = /\.(?:js|css|json|txt|html)$/.test(p);
     const headers = { 'Content-Type': (TYPES[path.extname(p)] || 'application/octet-stream') + '; charset=utf-8',
-      'Cache-Control': 'public, max-age=300, stale-while-revalidate=86400', ETag: etag };
+      'Cache-Control': code ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400', ETag: etag };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
     fs.readFile(p, (err, data) => {
       if (err) return send(res, 404, 'not found', 'text/plain');

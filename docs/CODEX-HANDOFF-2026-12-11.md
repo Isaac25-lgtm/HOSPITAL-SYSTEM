@@ -108,11 +108,65 @@ Everything below was run on the server, except where noted as local.
 5. **`server.js` statistics endpoint.** Check the session forwarding (cookie whitelist; every request is checked with OpenMRS) and the AI `stats` filter (prefix allowlist and name pattern).
 6. **The reset choice.** Request validation, and that `baseline-empty` is kept by pruning (`KEEPE`).
 
+## 6a. After commit `c63bae0`: the owner's usability complaints (uncommitted)
+
+The owner tested the live demo and reported: Billing is hard to leave and cannot be signed out of, "Unauthenticated" errors appear, the Billing sign-in is badly coloured, sign-in is slow, and a stale page is shown. They asked for every workflow of every section to be tested in a real browser, and for Ask Vipers AI to be clearly visible at every step. All the role workflows were walked through by hand in Chrome against the live demo, using one fictional patient (Grace Walkthrough, ABC201213):
+- Reception: appointment, documents.
+- Doctor: consultation with a diagnosis, a lab order and a prescription.
+- Laboratory: the result.
+- Ward Nurse: admit, transfer, discharge.
+- Cashier: invoice, mark as sent, record payment, receipt.
+- Administrator: tiles and Biostatistics.
+
+Every fix is in `edge/addons/public/` (live through the bind mount) and has a browser check where one was practical.
+
+| Problem found | Fix | Check |
+|---|---|---|
+| Billing **Sign out** sometimes left the session alive. Crater's own requests that were still running when the user clicked could renew the session after the logout. | `vipers.js` `billingSignOut()` counts Crater's `/api/v1` and `/auth` requests and holds back new ones once sign-out starts. It waits for the running ones (6 s at most), then posts `/auth/logout` and confirms with `GET /api/v1/auth/check` (401). It retries up to 4 times and then goes to `/login`. Crater's own avatar-menu **Logout** is routed through the same function. | `tests/wf-billing-exit.js`, 32 checks: Sign out, Logout menu, ended session, Hospital button, header widths 1000 to 1440 and phone. All pass. |
+| Billing header: the Hospital and Sign out buttons lost their labels at common laptop widths. | Icon-only only between 1180 and 1239 px (was up to 1299). | Same test, widths 1239 and 1240 |
+| **Record Payment** (stock Crater): the Customer box looked empty when the form was opened from an invoice. The box lists only the first page of customers, so any later patient had no label. Re-picking the customer then emptied the Invoice list for good: Crater clears the list and reloads it only when the customer *changes*. | `vipers.js` `paymentFormFix()` works through Crater's own Pinia stores (`payment`, `customer`). It wraps `fetchCustomers` so the chosen customer is in the list and sets the select's label. It wraps `getNextNumber`: when Crater has just cleared the invoice and the list is empty, it sets `customer_id` to null and back, which re-runs Crater's own invoice fetch. It never does this while an invoice is chosen, because Crater would then add that invoice's due amount twice to the most that may be paid. | `tests/wf-billing.js` now checks that the Customer box shows the patient. 7/7 pass. It also finds the patient through Crater's search rather than page 1 of Customers, which only worked for surnames early in the alphabet. |
+| The Clinical (v2) side navigation had zero height. The header's `backdrop-filter` made the header the containing block for the fixed side nav. | `backdrop-filter` removed from the header rule in `vipers.css`. | Seen in Chrome |
+| The floating VIPERS buttons covered consultation fields (diagnosis Certainty, the remove buttons) above the Cancel/Done bar. | `liftAboveBottomBars()` finds a pinned bottom bar (fixed or sticky ancestor, or the end of the page) and measures the whole bar, not just one button. When the bar leaves room on its left, the buttons sit **beside** it (`vp-beside-bar`); otherwise they are lifted above it. | Seen in Chrome on consultation, appointment and ADT screens |
+| Ask Vipers AI was hard to see. On narrow screens it became icon-only, open dropdowns faded it everywhere, and on navy headers its navy pill disappeared. | It always shows its label. It fades only while an open list actually overlaps it (`vp-under-list`). It has its own teal (`#0f8a7d` to `#0b7166`, white text at 4.6:1 or better, with a white ring). | `tests/ux-sweep.js` now fails any screen where the AI button is missing, off screen, faded, covered or icon-only |
+| The user menu closed straight after a real click. The hidden "Change Password" item kept the focus. | `hideDemoPasswordChange()` moves the focus to Logout before hiding the item. A MutationObserver hides the item as soon as the menu is added. | Seen in Chrome |
+| Pages with a dead "User" button (for example Patient Documents) had no way to log out. | A small menu with Home and Log out (`DELETE /openmrs/ws/rest/v1/session`). | Seen in Chrome |
+| Lab Entry: pressing Enter in the patient search did nothing. | Enter clicks the screen's Search button after 400 ms, because the app debounces typing. | Seen in Chrome |
+| The medication Start Date calendar icon sat beside "Route". This is a stock CSS bug. | Date-picker wrapper rule in `vipers.css` | Seen in Chrome |
+| Carbon v10 dropdowns cut long option names. The AM/PM box looked struck through. | The options wrap; the time-picker select is wider. | Seen in Chrome |
+| ADT bed screens: unclear empty spaces and a small Beds toggle | Dashed outline for a space with no bed, a labelled "Beds" button, a navy popover with teal Assign/Transfer, and a new help entry `adt-bed` | Seen in Chrome |
+| The help text said Record Payment is in the invoice's "..." menu. In fact a new invoice is a draft, and Record Payment appears only after **Mark as sent**. | `help.json` (2 entries) and `system-guide.txt` item 4 | Ask Vipers AI answer checked in Chrome |
+
+**Evidence (server, 11 December evening):**
+- `wf-billing-exit.js`: 32/32 pass.
+- `wf-billing.js LAST=Walkthrough`: 7/7 pass.
+- `ux-sweep.js`: desktop 58 screens with 0 problems, and phone 58 screens with 0 problems. This includes the new Ask Vipers AI check on every screen.
+
+The sweep's own checks were corrected. Its earlier failures (8 on desktop, 19 on phone) were all false alarms:
+- It measured right after `scrollIntoView`. Pages with CSS smooth scrolling had not moved yet, so the Home tiles and the Biostatistics "Table" buttons were reported as cut off. It now scrolls with `behavior: 'instant'`.
+- It reported a control as covered when it sat under the bottom buttons only at the current scroll position. It now scrolls the control to the centre and checks again.
+- It reported the old Clinical screens' closed slide-in menu as cut off. That menu is parked beside the screen until its button opens it.
+
+The sweep restores every scroll position it changes.
+
+`wf-billing.js` changes:
+- It finds the patient with Crater's search.
+- It checks the Customer box on the Record Payment form.
+
+The sweep's medication screen shows a stock "Cannot read properties of undefined (reading 'visitType')" error. It appears only because the test opens the old consultation page by direct link for a patient with no open visit. The Clinical tile leads to the v2 consultation, which works.
+
+**Stock behaviour noted, not changed:**
+- An estimated birth date shows as 01/01 of the year on the patient banners.
+- The Appointments toolbar date uses dd/mm, while the form uses mm/dd.
+- The appointment form ignores the first Cancel click while a field has focus.
+- The phone search field on the registration search is narrow.
+- Bahmni v2 loads IBM Plex fonts from `1.www.s81c.com`. This matters for offline hospitals.
+- Server-side sign-in per role takes 2.2 to 3.0 s (about 53 requests). The longer waits seen in the owner's browser are network round trips.
+
 ## 7. Still open (not done; need the owner)
 
 1. A disposable target-like install through (B) and (C) with the production switch, and named-staff acceptance on it.
 2. Off-site backup storage (`BACKUP_BUCKET`), and a clean-host restore that reconciles a clinical record, its bill and its attachment.
-3. Committing and pushing this working tree.
+3. Committing and pushing the work since `c63bae0` (section 6a).
 
 ## 8. Constraints to respect
 

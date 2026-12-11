@@ -218,13 +218,10 @@ html:not(.vp-billing) .cds--list-box__menu-item__option,
 html:not(.vp-billing) .cds--list-box__menu-item__option .cds--checkbox-label-text { white-space: normal; overflow: visible; text-overflow: clip; height: auto; }
 html:not(.vp-billing) [class*=selectedAllergySeverity] { min-width: 132px; }
 html:not(.vp-billing) [class*=selectedAllergySeverity] .cds--list-box__field { padding-left: .75rem; padding-right: 2rem; }
-/* keep the VIPERS buttons from covering an open dropdown */
-body:has(.cds--list-box--expanded) #vipers-root .vp-fabs { opacity: .15; pointer-events: none; }
 /* Lab Entry uses Carbon v10 (bx- prefix): same narrow, truncated dropdown options */
 .bx--list-box__menu { width: max-content; min-width: 100%; max-width: min(320px, 92vw); }
 .bx--list-box__menu-item { height: auto; min-height: 2.5rem; }
 .bx--list-box__menu-item__option { white-space: normal; overflow: visible; text-overflow: clip; height: auto; }
-body:has(.bx--list-box--expanded, .bx--dropdown--open) #vipers-root .vp-fabs { opacity: .15; pointer-events: none; }
 
 /* loading hint from first paint until vipers.js sees real content (html.vp-ready); fades out by itself after 30 s */
 html:not(.vp-ready)::after { content: "Loading VIPERS HOSPITAL\2026"; position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 2147482999;
@@ -485,7 +482,8 @@ html:not(.vp-ready)::after { background: rgba(12,26,44,.88) !important; color: #
 /* 7 Headers: deep navy glass with a fine teal line (2.0, older apps, Lab, Billing) ---------------------------------- */
 html:not(.vp-billing) .cds--header, html:not(.vp-billing) .opd-header-wrapper, html:not(.vp-billing) .opd-header-wrapper header, .bx--header, html.vp-billing header.fixed, html.vp-billing .bg-gradient-to-r {
   background: var(--pm-navy-bar) !important; border-bottom: 0 !important;
-  -webkit-backdrop-filter: saturate(160%) blur(14px); backdrop-filter: saturate(160%) blur(14px);
+  /* no backdrop blur here: it makes the header the frame for its fixed children, and the side navigation (inside the
+     header) then shrinks to nothing */
   box-shadow: inset 0 -1px 0 rgba(34,168,154,.35), 0 10px 30px -18px rgba(8,18,31,.85) !important; }
 html:not(.vp-billing) .cds--header a, html:not(.vp-billing) .cds--header button:not(.vp-reset-btn), html:not(.vp-billing) .cds--header__name { color: #eef3f8 !important; }
 html:not(.vp-billing) .cds--header__menu-item:hover, html:not(.vp-billing) .cds--header__action:hover { background: rgba(255,255,255,.10) !important; }
@@ -733,8 +731,12 @@ html.vp-billing.vp-page-billing-login :is(.min-h-screen, .bg-white) { background
   box-shadow: 0 10px 26px -14px rgba(8,18,31,.7); transition: transform .2s var(--pm-ease), box-shadow .2s; }
 #vipers-root .vp-fab:hover { transform: translateY(-2px); filter: none; }
 #vipers-root .vp-help-btn { color: var(--nv-800); }
-#vipers-root .vp-ai-btn { background: linear-gradient(135deg, var(--nv-700), var(--nv-900)) !important; border-color: transparent; box-shadow: 0 14px 30px -14px rgba(8,18,31,.9), inset 0 0 0 1px rgba(255,255,255,.08) !important; }
-#vipers-root .vp-ai-btn svg { color: var(--pm-300); }
+/* Ask Vipers AI: its own teal so it stands out on the navy headers (Billing, Lab) and on light pages alike;
+   the label always shows (never icon-only). Darker teals keep white text at 4.6:1 or better. */
+#vipers-root .vp-ai-btn { background: linear-gradient(135deg, #0f8a7d, #0b7166) !important; color: #fff !important; border-color: transparent;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 12px 26px -12px rgba(11,113,102,.95) !important; font-weight: 700; }
+#vipers-root .vp-ai-btn svg { color: #fff; }
+#vipers-root .vp-ai-btn:hover { background: linear-gradient(135deg, #0b7166, #08594f) !important; }
 #vipers-root .vp-badge { background: rgba(255,255,255,.90); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-color: rgba(255,255,255,.7); box-shadow: 0 10px 26px -16px rgba(8,18,31,.7); }
 #vipers-root .vp-topswitch { background: rgba(255,255,255,.12); }
 #vipers-root .vp-overlay { background: rgba(8,18,31,.45); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
@@ -821,3 +823,95 @@ html:not(.vp-billing) ::-webkit-scrollbar { width: 11px; height: 11px; }
 html:not(.vp-billing) ::-webkit-scrollbar-thumb { background: rgba(19,41,61,.22); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 html:not(.vp-billing) ::-webkit-scrollbar-thumb:hover { background-color: rgba(19,41,61,.35); }
 html:not(.vp-billing) ::-webkit-scrollbar-track { background: transparent; }
+
+/* 19 Billing: the way back to the hospital, and a readable sign-in ----------------------------------------------------- */
+#vipers-root .vp-home-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px 0 10px; color: var(--nv-800); font: 600 13px/1 "IBM Plex Sans", "Segoe UI", Arial, sans-serif; text-decoration: none; box-sizing: border-box; }
+#vipers-root .vp-home-btn svg { color: #0f766e; }
+.vp-cards .vp-cards-back { display: flex; align-items: center; gap: 6px; margin: 14px 0 2px; padding-top: 12px; border-top: 1px solid rgba(15,118,110,.16);
+  color: #0f766e; font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.vp-cards .vp-cards-back:hover { text-decoration: underline; }
+/* the sign-in column sat as dark text straight on the dark photo: give it a light panel. Crater's column is also
+   taller than the screen (160 px top padding) inside a box that cannot scroll, which cut off the last link */
+html.vp-page-billing-login .grid.h-screen { overflow-y: auto !important; }
+html.vp-page-billing-login .grid.h-screen > div.max-w-sm { padding-top: 72px !important; padding-bottom: 96px !important; }
+html.vp-page-billing-login .grid.h-screen > div.max-w-sm > div.w-full { box-sizing: border-box; padding: 26px 24px 18px; border-radius: 22px;
+  background: rgba(255,255,255,.95); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.7);
+  box-shadow: 0 28px 60px -30px rgba(8,18,31,.8); }
+html.vp-page-billing-login .grid.h-screen > div.max-w-sm > div.w-full .vp-billing-login-logo { margin-bottom: 1.25rem; }
+html.vp-page-billing-login .grid.h-screen > div.max-w-sm > div.w-full form { margin-top: 0 !important; }
+@media (max-width: 640px) { html.vp-page-billing-login .grid.h-screen > div.max-w-sm { padding-top: 24px !important; } }
+/* Crater's copyright line (kept: licence) sat 160 px below the form inside the panel */
+html.vp-page-billing-login .grid.h-screen > div.max-w-sm > div.w-full > div.text-gray-400 { padding-top: 14px !important; margin-top: 6px !important; color: #6b7280 !important; font-size: 12px !important; }
+.vp-cards .vp-cards-ended { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; border: 1px solid #99e2d7; background: #ecfdf8; color: #134e4a;
+  font: 500 13px/1.45 "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+/* phones, where the DEMO bar is at the bottom (Billing): the buttons take the row above it instead of covering it */
+@media (max-width: 640px) {
+  #vipers-root:not(.vp-has-header) .vp-fabs { bottom: calc(54px + var(--vp-lift, 0px)); }
+  #vipers-root:not(.vp-has-header) .vp-panel { bottom: calc(98px + var(--vp-lift, 0px)); }
+  html.vp-billing body { padding-bottom: 112px !important; }
+}
+/* Billing: Sign out next to Hospital (inside Billing only) */
+#vipers-root .vp-signout-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 13px 0 10px; color: var(--nv-800); font: 600 13px/1 "IBM Plex Sans", "Segoe UI", Arial, sans-serif; cursor: pointer; }
+#vipers-root .vp-signout-btn svg { color: #b42318; }
+html.vp-page-billing-login #vipers-root .vp-signout-btn { display: none; }
+@media (max-width: 640px) {
+  #vipers-root :is(.vp-home-btn, .vp-signout-btn) { width: 36px; padding: 0; justify-content: center; }
+  #vipers-root :is(.vp-home-btn, .vp-signout-btn) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+/* the header's company selector is Crater's 20% white pill: the frosted-card rule above made it near-white under white text */
+html.vp-billing header .bg-white.bg-opacity-20 { background: rgba(255,255,255,.16) !important; border: 1px solid rgba(255,255,255,.38) !important; box-shadow: none !important; border-radius: 10px !important; color: #fff !important; }
+/* sign-in page: the last link ("Sign in with a username and password instead") scrolls clear of the DEMO bar */
+html.vp-page-login .login { margin-bottom: 76px !important; }
+/* theme switch placed in the top bar by placeThemeSwitch() (left/top set from the measured header) */
+#vipers-root .vp-topswitch.vp-ts-hdr { transform: none; right: auto; }
+/* sign-in page: the switch scrolls away with the page instead of covering the language selector */
+html.vp-page-login #vipers-root .vp-topswitch:not(.vp-ts-hdr) { position: absolute; }
+/* Billing header: our buttons share the bar with Crater's +, search, company and user picture (about 565 px from the
+   right). Start them right after the logo; shorten Hospital / Sign out to icons where the bar is tight; below 1180 px
+   they take the row above the DEMO bar instead */
+@media (min-width: 900px) { .vp-billing #vipers-root .vp-fabs { left: 176px; } .vp-billing #vipers-root .vp-panel { left: 176px; } }
+@media (min-width: 1180px) and (max-width: 1239px) {
+  .vp-billing #vipers-root :is(.vp-home-btn, .vp-signout-btn) { width: 36px; padding: 0; justify-content: center; }
+  .vp-billing #vipers-root :is(.vp-home-btn, .vp-signout-btn) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
+@media (min-width: 641px) and (max-width: 1179px) {
+  .vp-billing:not(.vp-page-billing-login) #vipers-root .vp-fabs { top: auto; left: auto; right: 14px; bottom: calc(54px + var(--vp-lift, 0px)); }
+  .vp-billing:not(.vp-page-billing-login) #vipers-root .vp-panel { top: auto; left: auto; right: 14px; bottom: calc(98px + var(--vp-lift, 0px)); }
+  html.vp-billing:not(.vp-page-billing-login) body { padding-bottom: 112px !important; }
+}
+
+/* 20 Forms with a bottom action bar (consultation pad): the buttons sit beside the bar, not over the fields; Ask Vipers AI
+   always keeps its label */
+#vipers-root.vp-beside-bar .vp-fabs { right: var(--vp-side) !important; left: auto !important; top: auto !important; bottom: 12px !important; }
+#vipers-root.vp-beside-bar .vp-panel { right: var(--vp-side) !important; left: auto !important; top: auto !important; bottom: 58px !important; }
+/* an open dropdown list that runs underneath the buttons: let it show through (only then) */
+#vipers-root.vp-under-list .vp-fabs { opacity: .15; pointer-events: none; }
+/* Bahmni's medication form turns the date box into plain flow, so its calendar icon floated next to "Route": anchor it again */
+html:not(.vp-billing) .cds--date-picker-input__wrapper > span { display: block; position: relative; width: 100%; }
+/* Lab Entry's user panel: the location "Change" link was light blue on teal, and the locale label touched the edge */
+.bx--header-panel .bx--btn--primary { color: #fff !important; font-weight: 600; }
+.bx--header-panel .bx--select .bx--label { padding: 6px 16px 0; color: #e6eef5 !important; }
+/* In-Patient ward list: the bed-view button's icon took the muted title colour (grey on teal); it also gets a label */
+html:not(.vp-billing) .section-title :is(button.confirm, a.confirm, button.confirm *, a.confirm *) { color: #fff !important; }
+html:not(.vp-billing) .section-title button.vp-bedview { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 14px; font-weight: 600; font-size: 13px; line-height: 1; vertical-align: middle; }
+/* In-Patient bed layout: a spot with no bed ("col empty") looked like a free bed tile */
+html:not(.vp-billing) .bed-assignment li.col.empty { background: transparent !important; border: 1px dashed rgba(19,41,61,.12) !important;
+  box-shadow: none !important; transform: none !important; cursor: default; pointer-events: none; }
+html:not(.vp-billing) .bed-assignment li.col.empty * { visibility: hidden; }
+/* the bed pop-up (grey box, muted buttons): VIPERS navy with teal Assign / Transfer buttons */
+html:not(.vp-billing) .bed-info { background: #13293d !important; border-radius: 12px !important; box-shadow: 0 16px 34px -18px rgba(8,18,31,.9) !important; }
+html:not(.vp-billing) .bed-info::after, html:not(.vp-billing) .bed-info::before { border-right-color: #13293d !important; }
+html:not(.vp-billing) .bed-info :is(a.assign, a.transfer, a, button) { background: linear-gradient(#19a493, #0f8a7d) !important; border-color: transparent !important; color: #fff !important; border-radius: 8px !important; font-weight: 600; }
+/* Carbon v10 dropdowns (Appointments, Lab Entry): long option names were cut off ("General Medicine OPD ...") - wrap them */
+.bx--list-box__menu-item { height: auto !important; min-height: 2.5rem; }
+.bx--list-box__menu-item__option { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; height: auto !important;
+  padding-top: .55rem !important; padding-bottom: .55rem !important; line-height: 1.3 !important; }
+/* Appointments time picker: the AM/PM box was so narrow its arrow ran through the text ("AM" looked struck out) */
+.bx--time-picker__select .bx--select-input { min-width: 4.9rem !important; padding-left: .75rem !important; padding-right: 2rem !important; }
+.bx--time-picker__select .bx--select__arrow { right: .6rem !important; }
+/* the small Home / Log out menu for Bahmni screens whose User button has none */
+#vipers-root .vp-usermenu { position: fixed; z-index: 2147483002; min-width: 170px; padding: 6px; border-radius: 14px; background: #fff;
+  border: 1px solid rgba(19,41,61,.12); box-shadow: 0 18px 40px -20px rgba(8,18,31,.75); display: flex; flex-direction: column; gap: 2px; }
+#vipers-root .vp-usermenu > a, #vipers-root .vp-usermenu > button { display: block; text-align: left; padding: 10px 12px; border-radius: 10px; border: 0;
+  background: transparent; color: #13293d; font: 600 14px/1.2 "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif; text-decoration: none; cursor: pointer; }
+#vipers-root .vp-usermenu > a:hover, #vipers-root .vp-usermenu > button:hover { background: #e5f6ee; }
