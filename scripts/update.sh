@@ -95,8 +95,9 @@ healthy() {
   down=$(vipers dc ps -a --format '{{.Service}} {{.State}}' 2>/dev/null | awk '$2!="running"{print $1}' | tr '\n' ' '); [ -z "$down" ] || { say "not running: $down"; return 1; }
   [ "$(curl -s -m 20 https://$HOST/vipers-assets/vipers.js | md5sum | cut -c1-32)" = "$(md5sum < "$D/edge/addons/public/vipers.js" | cut -c1-32)" ] || { say "the demo does not serve this version"; return 1; }
   say "the demo and billing answer; signing in as every role"
-  for t in "wf-cards.js 240" "wf-role-navigation.js 330"; do
-    set -- $t; timeout -k 10 "$2" bash $S/run-test.sh "$1" > "$R/$1.log" 2>&1 || { say "$1 failed"; grep -aE '^FAIL' "$R/$1.log" | head -4 | cut -c1-200; return 1; }
+  for t in "wf-cards.js 120" "wf-role-navigation.js 180"; do
+    set -- $t   # (normally 35 and 55 seconds; a version that breaks sign-in is put back soon)
+    timeout -k 10 "$2" bash $S/run-test.sh "$1" > "$R/$1.log" 2>&1 || { say "$1 failed"; grep -aE '^FAIL' "$R/$1.log" | head -4 | cut -c1-200; return 1; }
     say "$1: $(grep -ac '^PASS' "$R/$1.log") checks passed"
   done
 }

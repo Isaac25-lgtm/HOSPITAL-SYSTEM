@@ -103,9 +103,19 @@ Run `run-all.sh` with `EMPTY_PATIENT=<uuid of a patient whose last visit has no 
 - Settings overlay: run `07-branding.sh` from `/root/vipers-hospital-deploy/scripts`. Always update that kit copy on the VM too.
 - **Prove a test fails on the old behaviour before fixing.** Check stored data, not only the screen. Dates are Kampala time.
 
-**Better way to deploy (owner's request, 12 Dec; not built yet).** The PC's line drops often, so long connections fail. Plan:
-push to GitHub, then one short command makes the server download that version itself, install it, run its checks and put the
-previous version back if a check fails. Until then: upload one archive, start it with `bg.sh`, read the log with short calls.
+### Putting a version on the demo
+
+Commit, then run `.\update.ps1` in this folder. It pushes the branch and tells the server to update itself; the PC's line may
+drop after that. `.\update.ps1 status` shows where it stands, `.\update.ps1 back` puts the previous version back.
+
+The server (`scripts/update.sh`, installed as `vipers-update`) fetches the version from GitHub, runs about 220 checks before
+touching anything, installs it, then signs in as every role from outside. If anything fails, the previous version goes back.
+Tried for real on 12 Dec: a good version (140 s), a code error (refused, nothing changed), and roles without the sign-in
+permission (rolled back by itself in 6.5 minutes; the waiting limits were shortened afterwards). `back` uses the same steps as
+the rollback but has not been run as its own command.
+
+It does not run 02, 03 (`edge.env`), 04, 08, 09, 11, 12, 13 and 14; it says so when one of them changed. It refuses hospital
+servers. If the repository becomes private, the server needs a read-only deploy key and `update.sh` must fetch with it.
 
 ## 6. Owner's rules
 
