@@ -12,6 +12,8 @@ const EXTRA = [
   '/bahmni/adt/#/home', '/bahmni/adt/#/patient/search', '/bahmni/adt/#/home/careViewDashboard',
   '/appointments/#/home/manage/summary', '/appointments/#/home/manage/appointments/list',
   '/bahmni/admin/#/dashboard', '/bahmni/reports/#/dashboard', '/bahmni/home/index.html#/dashboard'].filter(Boolean);
+// only modules the role has a tile for: the others refuse it (tested in wf-access-limits.js), which is not a loading fault
+const offered = tiles => u => { const m = /\/(appointments|adt|admin|reports|clinical)\b/.exec(u); return !m || tiles.some(t => t.includes('/' + m[1])); };
 const BILLING_PAGES = ['/admin/dashboard', '/admin/customers', '/admin/items', '/admin/invoices', '/admin/payments', '/admin/expenses', '/admin/reports/sales', '/admin/settings/account-settings'];
 
 const SPIN = '#overlay, .loader, .spinner, .cds--loading, .bx--loading, .cds--loading-overlay, .bx--loading-overlay, .animate-spin';
@@ -42,7 +44,7 @@ async function check(page, errors, label, url) {
       await page.goto(BASE + '/bahmni-v2/home/', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('a[class*="AppTile_tile"]', { timeout: 30000 }).catch(() => {});
       const tiles = await page.$$eval('a[class*="AppTile_tile"]', as => as.map(a => a.href)).catch(() => []);
-      const urls = [...new Set([...tiles, ...EXTRA.filter(u => !(user === 'demo.cashier' && /\/clinical\//.test(u))).map(u => BASE + u)])];   // (a cashier has no chart: wf-access-limits.js)
+      const urls = [...new Set([...tiles, ...EXTRA.filter(offered(tiles)).map(u => BASE + u)])];
       for (const u of urls) await check(page, errors, user, u);
     } catch (e) { ok(`${user}: unexpected error`, false, e.message.split('\n')[0]); }
     await b.close();
