@@ -7,9 +7,10 @@ const id = k => `00000000-0000-4000-8000-${String(k).padStart(12, '0')}`;
 const omrs = http.createServer((q, r) => { const c = []; q.on('data', d => c.push(d)); q.on('end', () => {
   seen = { url: q.url, h: q.headers, body: Buffer.concat(c) };
   if (/bad/.test(q.url)) { r.writeHead(400, { 'Content-Type': 'application/json' }); return r.end('{"error":{"message":"no name"}}'); }
+  if (/fhir2/.test(q.url)) { n++; r.writeHead(201, { 'Content-Type': 'application/fhir+json', Location: 'http://127.0.0.1:19996/openmrs/ws/fhir2/R4/Patient/' + id(n) + '/_history/1' }); return r.end(/empty/.test(q.url) ? '' : JSON.stringify({ resourceType: 'Patient', id: id(n), identifier: [{ value: 'ABC' + (201000 + n) }] })); }
   n++; r.writeHead(200, { 'Content-Type': 'application/json;charset=UTF-8', 'Set-Cookie': 'JSESSIONID=abc; Path=/openmrs' }); r.end(JSON.stringify({ patient: { uuid: id(n), identifiers: [{ identifier: 'ABC' + (201000 + n) }] } })); }); });
 const H = 'demo.example.test', tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const call = (method, p, cookie = '', body = '', h = {}) => new Promise(done => { const q = http.request({ host: '127.0.0.1', port: 18083, path: p, method, headers: { Host: H, ...(cookie ? { Cookie: cookie } : {}), 'Content-Type': 'application/json', ...h } }, r => { let s = ''; r.on('data', d => s += d); r.on('end', () => { let j = null; try { j = JSON.parse(s); } catch (e) {} done({ s: r.statusCode, j, t: s, c: r.headers['set-cookie'] || [] }); }); }); q.on('error', () => done({ s: 0 })); q.end(body); });
+const call = (method, p, cookie = '', body = '', h = {}) => new Promise(done => { const q = http.request({ host: '127.0.0.1', port: 18083, path: p, method, headers: { Host: H, ...(cookie ? { Cookie: cookie } : {}), 'Content-Type': 'application/json', ...h } }, r => { let s = ''; r.on('data', d => s += d); r.on('end', () => { let j = null; try { j = JSON.parse(s); } catch (e) {} done({ s: r.statusCode, j, t: s, loc: r.headers.location, c: r.headers['set-cookie'] || [] }); }); }); q.on('error', () => done({ s: 0 })); q.end(body); });
 const REG = '/openmrs/ws/rest/v1/bahmnicore/patientprofile', MY = '/vipers-gate/my-data', same = { Origin: `https://${H}` };
 const ticket = r => (/vp_visitor=[0-9a-f]{48}/.exec(r.c.join(';')) || [''])[0];
 (async () => {
@@ -22,7 +23,9 @@ const ticket = r => (/vp_visitor=[0-9a-f]{48}/.exec(r.c.join(';')) || [''])[0];
   const photo = JSON.stringify({ patient: { person: { names: [{ givenName: 'Tiémokó' }] } }, image: 'x'.repeat(3e6) });
   const r1 = await call('POST', REG + '?x=1', gulu + '; JSESSIONID=s1', photo, { 'Jump-Accepted': 'true' });
   ok('a registration is passed on unchanged, and its answer back unchanged', r1.s === 200 && seen.url === REG + '?x=1' && seen.body.toString() === photo && seen.h['jump-accepted'] === 'true' && /JSESSIONID=s1/.test(seen.h.cookie) && r1.j.patient.uuid === id(1) && /JSESSIONID=abc/.test(r1.c.join()));
-  await call('POST', REG, gulu, '{}');
+  // the 2.0 form registers through FHIR
+  const fh = await call('POST', '/openmrs/ws/fhir2/R4/Patient', gulu, '{"resourceType":"Patient"}');
+  ok('a FHIR registration is passed on, and its address is the public one', fh.s === 201 && fh.j.id === id(2) && fh.loc === `https://${H}/openmrs/ws/fhir2/R4/Patient/${id(2)}/_history/1`, fh.loc);
   const k = await call('POST', REG, '', '{}'), kampala = ticket(k);
   ok('a browser without a ticket gets one when it registers a patient', !!kampala && kampala !== gulu);
   const before = n; const bad = await call('POST', REG + '/?bad=1', gulu, '{}');

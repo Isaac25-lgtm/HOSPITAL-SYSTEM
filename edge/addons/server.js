@@ -428,8 +428,8 @@ async function demoReset(req, res) {
 
 // ---------- shared demo: each visitor clears only the patients registered from their own browser ----------
 // Everybody shares the demo accounts, so OpenMRS can not tell visitors apart. Each browser therefore carries a random ticket
-// (a cookie the page's scripts can not read; no personal details), and the one request that creates a patient passes through
-// here: the new patient's id is written down for that ticket. "Clear my patients" sends nothing but the ticket; the list is
+// (a cookie the page's scripts can not read; no personal details), and the requests that create a patient pass through
+// here (the 2.0 form uses FHIR, the older screens patientprofile): the new patient's id is written down for that ticket. "Clear my patients" sends nothing but the ticket; the list is
 // looked up here, so nobody can name another visitor's patients. The host does the removal (scripts/visitor-clear.sh).
 const VISITORS = path.join(DATA_DIR, 'visitors.json'), TICKET_DAYS = 60;
 let visitors = {};
@@ -458,11 +458,17 @@ async function registerPatient(req, res) {
   try { r = await fetch(OPENMRS_URL + req.url, { method: 'POST', headers, body: Buffer.concat(chunks), redirect: 'manual', signal: AbortSignal.timeout(90000) }); body = Buffer.from(await r.arrayBuffer()); }
   catch (e) { log('registration not passed on:', e.message); return send(res, 502, { error: { message: 'The hospital server did not answer. Search for the patient before registering again.' } }); }
   const out = {}; r.headers.forEach((v, k) => { if (!/^(connection|transfer-encoding|content-length|content-encoding|keep-alive|set-cookie)$/.test(k)) out[k] = v; });
+  // OpenMRS names its own address in these: give the public one, as before
+  for (const k of ['location', 'content-location']) if (out[k]) out[k] = out[k].replace(/^https?:\/\/[^/]+/, `https://${req.headers['x-forwarded-host'] || req.headers.host}`);
   const cookies = r.headers.getSetCookie ? r.headers.getSetCookie() : [];
   if (r.ok && resetAllowed()) {
     try {
-      const p = JSON.parse(body.toString('utf8')).patient, id = ((p.identifiers || [])[0] || {}).identifier || '';
-      if (/^[0-9a-f-]{36}$/i.test(p.uuid)) {
+      let j = {}; try { j = JSON.parse(body.toString('utf8')); } catch (e) {}
+      const at = (/\/Patient\/([0-9a-f-]{36})(?:\/|$)/i.exec(out.location || '') || [])[1];
+      const p = j.patient || { uuid: j.resourceType === 'Patient' ? j.id : at, identifiers: (j.identifier || []).map(i => ({ identifier: i.value })) };
+      const id = ((p.identifiers || [])[0] || {}).identifier || '';
+      if (!/^[0-9a-f-]{36}$/i.test(p.uuid || '')) log('registered patient not noted: no id in the answer');
+      else {
         let t = ticketOf(req); if (!t) { t = crypto.randomBytes(24).toString('hex'); cookies.push(ticketCookie(t)); }
         const v = ownOf(t) || (visitors[t] = { at: 0, patients: [] });
         v.at = Date.now(); if (v.patients.length < 200) v.patients.push({ uuid: p.uuid, no: /^[A-Za-z0-9-]{1,20}$/.test(id) ? id : '', at: Date.now() });
@@ -630,7 +636,7 @@ http.createServer(async (req, res) => {
     }
     if (p === '/vipers-gate/demo-reset') return await demoReset(req, res);
     if (p === '/vipers-gate/my-data') return await myData(req, res);
-    if (req.method === 'POST' && /^\/openmrs\/ws\/rest\/v1\/(bahmnicore\/)?patientprofile\/?$/.test(p)) return await registerPatient(req, res);
+    if (req.method === 'POST' && /^\/openmrs\/ws\/rest\/v1\/(bahmnicore\/)?patientprofile\/?$|^\/openmrs\/ws\/fhir2\/R4\/Patient\/?$/.test(p)) return await registerPatient(req, res);
     if (p === '/vipers-gate/fhir') return await fhirGate(req, res);
     if (/\/ws.*rest.*v1.*\/(user|role|privilege)/i.test(p)) return await accountGate(req, res);
     if (p === '/vipers-gate/to-billing') {
