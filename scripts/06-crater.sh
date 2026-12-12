@@ -80,6 +80,9 @@ if [ -z "$(M "select id from roles where name='cashier'")" ]; then
   echo "role cashier: $(api -X POST -d "{\"name\":\"cashier\",\"abilities\":$ABIL}" "$CR/roles" | jq -c '.data.name // .message // .')"
 fi
 
+# 5b. Hospital number on papers; a cashier can not delete money records
+bash "$(dirname "$0")/crater-policy.sh" || exit 1
+
 # 6. demo.cashier user (Crater signs in with an e-mail address)
 PHP_SRC="$(dirname "$0")/crater-demo-user.php"; [ -f "$PHP_SRC" ] || PHP_SRC=/tmp/crater-demo-user.php
 docker cp "$PHP_SRC" bahmni-lite-crater-php-1:/tmp/crater-demo-user.php

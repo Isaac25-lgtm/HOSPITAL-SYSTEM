@@ -172,20 +172,34 @@ print('PASS | restore uses only the verified inventory: unlisted (corrupt or val
 with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     d = Path(tmp); (d/'bin').mkdir(); br = d/'branding'
     (d/'bin'/'docker').write_text('#!/bin/bash\ncase "$*" in *bahmni/reports*) printf "openmrs.service.password=default\\nother=1\\n";; '
-                                  '*crater-nginx*) printf "server {\\n  access_log /var/log/nginx/access.log;\\n}\\n";; *) exit 1;; esac\n', newline='\n')
+                                  '*crater-nginx*) printf "server {\\n  access_log /var/log/nginx/access.log;\\n}\\n";; '
+                                  '*"crater-php"*" -l") cat > /dev/null;; *crater-php*) cat "$STOCK/$(basename "${@: -1}")";; *) exit 1;; esac\n', newline='\n')
+    stock = d/'stock'; stock.mkdir()
+    (stock/'PaymentsController.php').write_text('<?php\nclass P\n{\n        $payment = Payment::createPayment($request);\n        $payment = $payment->updatePayment($request);\n        Payment::deletePayments($request->ids);\n}\n', newline='\n')
+    (stock/'InvoicesController.php').write_text('<?php\nclass I\n{\n        $invoice = Invoice::createInvoice($request);\n}\n', newline='\n')
+    for q in ('PaymentRequest', 'InvoicesRequest'): (stock/(q + '.php')).write_text('<?php\nclass Q\n{\n}\n', newline='\n')
     (d/'bin'/'docker').chmod(0o755)
-    run = lambda: bash('export PATH="$1:$PATH" VIPERS_BRANDING="$2"; bash "$3"', d/'bin', br, ROOT/'scripts/stage-mounts.sh')
+    run = lambda: bash('export PATH="$1:$PATH" VIPERS_BRANDING="$2" STOCK="$4"; bash "$3"', d/'bin', br, ROOT/'scripts/stage-mounts.sh', stock)
     tpl, conf = br/'bahmni-reports.properties.template', br/'crater-nginx.conf'
     tpl.mkdir(parents=True); conf.mkdir()                      # what Docker leaves after a start without the files
     r = run(); assert r.returncode == 0, (r.stdout, r.stderr)
     assert tpl.is_file() and 'openmrs.service.password=${REPORTS_SERVICE_PASSWORD}' in tpl.read_text()
     assert conf.is_file() and 'access_log /var/log/nginx/access.log vipers_noquery;' in conf.read_text()
+    pc = (br/'crater-guard'/'PaymentsController.php').read_text()
+    assert pc.count('vipersLock($request);') == 3 and 'lockForUpdate' in pc and 'already fully paid' in pc and pc.rstrip().endswith('}'), pc
+    assert 'vipersCheck($request);' in (br/'crater-guard'/'InvoicesController.php').read_text()
+    assert 'payment_number.unique' in (br/'crater-guard'/'PaymentRequest.php').read_text() and 'invoice_number.unique' in (br/'crater-guard'/'InvoicesRequest.php').read_text()
+    good = (stock/'PaymentsController.php').read_text()         # another Crater version: refused, the working guard kept
+    (stock/'PaymentsController.php').write_text(good.replace('createPayment', 'storePayment'), newline='\n'); r = run()
+    assert r.returncode != 0 and 'no money guard' in r.stdout and (br/'crater-guard'/'PaymentsController.php').read_text() == pc, (r.stdout, r.stderr)
+    (stock/'PaymentsController.php').write_text(good, newline='\n')
     tpl.write_text(tpl.read_text() + '# operator edit\n'); r = run()
     assert r.returncode == 0 and '# operator edit' in tpl.read_text(), 'existing file not kept'
     conf.unlink(); conf.mkdir(); (conf/'x').write_text('x'); r = run()
     assert r.returncode != 0 and 'non-empty directory' in r.stdout, (r.stdout, r.stderr)
 cfg, vip = (ROOT/'scripts/02-configure.sh').read_text(), (ROOT/'scripts/vipers.sh').read_text()
-assert 'stage-mounts.sh' in cfg and 'crater-nginx.conf' in vip and 'bahmni-reports.properties.template' in vip
+assert 'stage-mounts.sh' in cfg and 'crater-nginx.conf' in vip and 'bahmni-reports.properties.template' in vip and 'crater-guard/' in vip
+print('PASS | billing money guard built from the stock files; an unknown Crater version is refused and the working guard kept')
 print('PASS | mount sources staged as files before the first start (empty Docker-made directory replaced, edits kept, wrong type refused); vipers up refuses without them')
 
 # production switch uses the stale-visit start action this OpenMRS version has (acceptance run, 29 Oct)

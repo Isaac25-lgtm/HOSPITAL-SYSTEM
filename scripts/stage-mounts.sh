@@ -33,5 +33,18 @@ if [ ! -s "$CONF" ]; then
   mv -f "$CONF.tmp" "$CONF"
 fi
 grep -qF 'vipers_noquery;' "$CONF" || { echo "ABORT: $CONF does not use the query-free log format"; exit 1; }
+# Crater money guard (crater-guard.py): the release's own controllers, made safe against double, excess and misdirected
+# payments. Rebuilt on every run from the image in use, so an image upgrade is never run with an older guard; a version
+# the guard does not recognise stops the setup here.
+GUARD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/crater-guard.py"
+G=$B/crater-guard; mkdir -p "$G"
+for f in PaymentsController:Controllers/V1/Admin/Payment InvoicesController:Controllers/V1/Admin/Invoice PaymentRequest:Requests InvoicesRequest:Requests; do
+  n="${f%%:*}"; fix_type "$G/$n.php"
+  docker run --rm --network none --entrypoint cat "bahmni/crater-php:$(tag CRATER_PHP_IMAGE_TAG 1.0.0)" "/var/www/app/Http/${f#*:}/$n.php" > "$G/$n.stock" \
+    && python3 "$GUARD" "$n" < "$G/$n.stock" > "$G/$n.tmp" || { echo "ABORT: no money guard for Crater's $n"; rm -f "$G/$n.tmp"; exit 1; }
+  docker run --rm --network none -i --entrypoint php "bahmni/crater-php:$(tag CRATER_PHP_IMAGE_TAG 1.0.0)" -l < "$G/$n.tmp" > /dev/null || { echo "ABORT: guarded $n is not valid PHP"; exit 1; }
+  # write in place: a bind-mounted file must keep its inode
+  cat "$G/$n.tmp" > "$G/$n.php"; rm -f "$G/$n.tmp" "$G/$n.stock"; chmod 644 "$G/$n.php"
+done
 chmod 644 "$TPL" "$CONF"
-echo "mount sources ready: $(basename "$TPL"), $(basename "$CONF")"
+echo "mount sources ready: $(basename "$TPL"), $(basename "$CONF"), Crater money guard"

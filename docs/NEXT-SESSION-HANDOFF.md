@@ -22,26 +22,31 @@ Hospitals will later run it offline on their own network.
 | 2 | Audit 2: discharge closes the visit; printed papers | Done, verified live (`wf-inpatient.js`, `wf-prints.js`) |
 | 3 | Audit 3: Administrator Documents, tile order | Done, verified live (`wf-role-navigation.js`, `wf-admin.js`) |
 | 4 | Audit 5: interrupted sessions, live statistics | Done, verified (`dec12-resilience.js`, `dec12-refresh.py`) |
-| 5 | Audit 4: billing | **In progress**, see section 3 |
+| 5a | Audit 4: money safety (duplicates, overpayment, wrong patient, cashier deletes) | Done, verified live (`wf-billing-safety.js`, 20 of 20; 9 checks failed before the fix) |
+| 5b | Audit 4: items per visit and reconciliation | **In progress**, see section 3 |
 | 6 | Audit 7: older tests must fail on missing outcomes | Partly done, see section 4 |
 | 7 | Full run (`run-all.sh`, `journey-multi.sh`), then the final report | To do |
 | - | Audit 6: offline install, off-site backup, restore proof | **Parked by the owner (12 Dec 2026). Do not start.** |
 
-## 3. Billing: what is known
+## 3. Billing
 
-Read from Crater's own code (`bahmni-lite-crater-php-1`, `/var/www/app`), not yet reproduced by a test:
+Reproduced on the stock system: four cashiers taking one 20,000 bill together stored 80,000; the same payment was stored
+three times; overpayment, zero, negative amounts and another patient's invoice were accepted; the cashier could delete payments.
 
-- Invoice and payment numbers are checked as unique only by a query before saving. The tables have no unique index, so two
-  saves arriving together can both pass.
-- `Payment::createPayment` reduces the invoice balance before it inserts the payment, so a failed insert can leave a wrong balance.
-- `PaymentRequest` does not refuse an amount larger than what is due, nor a payment for another patient's invoice.
-- Data today is consistent: every payment has an invoice, no duplicate numbers, every balance equals total minus payments.
-- A patient's hospital number is stored in the billing customer's `contact_name`.
+Fixed on the server, so every browser is covered:
 
-Plan: (a) `wf-billing-safety.js` that fails on the present behaviour: double click, lost reply then retry, simultaneous
-identical saves, overpayment, another patient's invoice; (b) fix on the server side, where every browser is covered;
-(c) different items per visit in `journey-multi.sh`, compared with what that visit's doctor ordered; (d) a read-only
-reconciliation script: visits without an invoice, invoices without a visit, balances that do not add up.
+- `scripts/crater-guard.py` patches four of Crater's own files when `stage-mounts.sh` runs; they are mounted by
+  `docker-compose.vipers.yml` from `/opt/vipers/branding/crater-guard`. Each save is one transaction behind a lock and is
+  checked again inside it. An unknown Crater version stops the setup instead of being patched by guesswork.
+- `scripts/crater-policy.sh`: hospital number on invoices and receipts; cashiers can not delete money records. The database
+  holds these, so it runs at setup, after every demo reset and from the 15-minute guard.
+- `scripts/billing-test-cleanup.sh` removes what the test made (ids on its MADE line); it refuses anything not a test patient's.
+
+Still to do: (a) different items per visit in `journey-multi.sh` and `wf-billing.js`, compared with what that visit's doctor
+ordered; (b) a read-only reconciliation script: visits without an invoice, invoices without a visit, balances that do not add up.
+
+Left as Crater has it, for the owner to decide: a payment may be recorded without an invoice (a deposit), and a cashier may
+still edit a payment.
 
 ## 4. Tests: what is left
 

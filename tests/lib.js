@@ -76,4 +76,19 @@ async function login(page, user, pass) {
 
 async function shot(page, name) { await page.screenshot({ path: `${OUT}/${name}.png` }); return `${name}.png`; }
 
-module.exports = { browser, passGate, showPasswordForm, login, shot, BASE, BILLING, OUT };
+// The words on a PDF made by Crater (dompdf): unpack its streams and read the text operators (UTF-16 strings).
+function pdfText(buf) {
+  const zlib = require('zlib'), raw = buf.toString('latin1'), out = [];
+  for (const m of raw.matchAll(/stream\r?\n/g)) {
+    const a = m.index + m[0].length, z = raw.indexOf('endstream', a); let s;
+    try { s = zlib.inflateSync(buf.subarray(a, z), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString('latin1'); } catch (e) { s = raw.slice(a, z); }
+    if (!/T[jJ]/.test(s)) continue;
+    for (const g of s.matchAll(/\((?:\\[\s\S]|[^\\()])*\)/g)) {
+      const b = Buffer.from(g[0].slice(1, -1).replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (x, c) => ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }[c] || (/^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8)) : c))), 'latin1');
+      out.push(b.length > 1 && b.length % 2 === 0 && b[0] === 0 ? b.swap16().toString('utf16le') : b.toString('latin1'));
+    }
+  }
+  return out.join(' ').replace(/\s+/g, ' ');
+}
+
+module.exports = { pdfText, browser, passGate, showPasswordForm, login, shot, BASE, BILLING, OUT };
