@@ -8,12 +8,13 @@ const os = require('os'), fs = require('fs'), path = require('path');
 const R = [];
 const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
 const APP = process.env.APP || '/app';
-const sent = [];
+const sent = [], script = [];   // script: answers the fake provider gives next, instead of its usual one
 const provider = http.createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
     sent.push(JSON.parse(b));
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content: 'Open the Registration tile and click Create New.' } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+    const next = script.shift() || { content: 'Open the Registration tile and click Create New.', finish: 'stop' };
+    res.end(JSON.stringify({ choices: [{ message: { content: next.content }, finish_reason: next.finish }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
   });
 });
 const call = (method, p, body, raw) => new Promise(done => {
@@ -75,6 +76,22 @@ const everything = () => JSON.stringify(sent);
   // unknown page / role values are replaced by server-owned values
   await call('POST', '/vipers-ai/api/chat', { question: 'What can I do on this screen today please?', page: 'x<script>', role: 'Dr Alice Nalongo', history: [] });
   ok('client-supplied page/role text is not forwarded', !/Nalongo|x<script>|Dr Alice/.test(JSON.stringify(sent[sent.length - 1])));
+
+  // empty answers: one second try, then an honest fallback that is never cached
+  const ask = question => call('POST', '/vipers-ai/api/chat', { question, page: 'home', role: 'Doctor', history: [] });
+  let n = sent.length; script.push({ content: '', finish: 'stop' });
+  const e1 = await ask('Which tile shows the beds that are free in the wards?');
+  ok('an empty answer is asked again once and the second answer is shown', e1.json.source === 'ai' && /Registration tile/.test(e1.json.answer) && sent.length === n + 2, `${e1.json.source}; ${sent.length - n} calls`);
+  n = sent.length; script.push({ content: ' ', finish: 'stop' }, { content: null, finish: 'stop' });
+  const e2 = await ask('Where can I see all the visits that started this morning?');
+  ok('two empty answers: the fallback, after two calls at most', e2.json.source === 'empty' && /not available/.test(e2.json.answer) && sent.length === n + 2, `${e2.json.source}; ${sent.length - n} calls`);
+  const e3 = await ask('Where can I see all the visits that started this morning?');
+  ok('the fallback was not cached', e3.json.source === 'ai', e3.json.source);
+  // an answer cut at the length limit ends at a complete step
+  script.push({ content: '1. Open the In-Patient tile.\n2. Choose the ward (for example Male Ward).\n3. Click the green bed and then pre', finish: 'length' });
+  const l1 = await ask('How do I find a free bed and put somebody in it from the ward list?');
+  ok('an answer cut at the limit ends at a complete step and says so', /Male Ward\)\./.test(l1.json.answer) && !/green bed|3\./.test(l1.json.answer) && /continue/.test(l1.json.answer), JSON.stringify(l1.json.answer));
+  ok('the provider is given room for the full 170 words', sent[sent.length - 1].max_tokens >= 500, 'max_tokens ' + sent[sent.length - 1].max_tokens);
 
   srv.kill(); provider.close();
   const failed = R.filter(r => !r.pass).length;

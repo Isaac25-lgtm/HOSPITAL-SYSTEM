@@ -22,7 +22,7 @@ const AI_ALLOW_FREE_TEXT = env('AI_ALLOW_FREE_TEXT', 'false') === 'true';
 const AI_ENABLED = env('AI_ENABLED', 'true') === 'true';
 const AI_URL = env('AI_URL', 'https://api.deepseek.com/chat/completions');
 const AI_MODEL = env('AI_MODEL', 'deepseek-flash');
-const AI_MAX_TOKENS = +env('AI_MAX_OUTPUT_TOKENS', 300);
+const AI_MAX_TOKENS = +env('AI_MAX_OUTPUT_TOKENS', 600);   // 170 words need about 300; at 300 two answers in five were cut mid-sentence (12 Dec 2026)
 const AI_DAILY_TOKENS = +env('AI_DAILY_TOKEN_LIMIT', 250000);
 const AI_TOTAL_TOKENS = +env('AI_TOTAL_TOKEN_LIMIT', 1500000);
 const AI_IP_PER_MIN = +env('AI_IP_PER_MINUTE', 6);
@@ -216,6 +216,13 @@ function cleanHistory(h) {
     .map(x => ({ role: x.role, content: x.content.slice(0, 400) })).filter(x => !blocked(x.content));
 }
 
+// An answer that still reached the length limit ends at its last complete sentence, never in the middle of a step.
+function endCleanly(text) {
+  const m = /^[\s\S]*[.!?:](?=["')\]*]*\s|["')\]*]*$)/.exec(text.replace(/\n\s*(\d+\.|[-*])?\s*$/, ''));
+  const whole = m && m[0].length > text.length / 3 ? m[0].replace(/\n\s*\d+\.$/, '').trim() : text.trim();
+  return whole + '\n\nAsk me to continue if you need the remaining steps.';
+}
+
 async function askAI(question, page, role, history, screen, stats = []) {
   const steps = relevantSteps(question, page);
   const context = `SYSTEM GUIDE:\n${systemGuide()}\n\nCURRENT SCREEN: ${PAGE_TITLES[page] || 'Home'}. User role: ${role}.\n` +
@@ -236,7 +243,8 @@ async function askAI(question, page, role, history, screen, stats = []) {
     });
     const j = await r.json();
     if (!r.ok) throw new Error(`provider ${r.status} ${(j.error && j.error.message || '').slice(0, 120)}`);
-    return { text: j.choices[0].message.content.trim(), usage: j.usage || {} };
+    const c = (j.choices && j.choices[0]) || {}, said = String((c.message && c.message.content) || '').trim();
+    return { text: said && c.finish_reason === 'length' ? endCleanly(said) : said, usage: j.usage || {} };
   } finally { clearTimeout(t); }
 }
 
@@ -278,8 +286,13 @@ async function chat(req, res) {
 
   inflight++; reserved += AI_EST_TOKENS;
   try {
-    const { text, usage: u } = await askAI(question, page, role, history, screen, stats);
+    let { text, usage: u } = await askAI(question, page, role, history, screen, stats);
     addUsage('ai', u.prompt_tokens || 0, u.completion_tokens || 0);
+    if (!text && Date.now() - t0 < 12000) {      // now and then the provider answers with nothing: one second try
+      log(`ai empty answer, trying once more page=${page} role=${role}`);
+      ({ text, usage: u } = await askAI(question, page, role, history, screen, stats));
+      addUsage('ai', u.prompt_tokens || 0, u.completion_tokens || 0);
+    }
     // an empty or blank answer is a failure: never shown as an answer and never cached for the next person (Codex audit 12 Dec)
     if (typeof text !== 'string' || !text.trim()) {
       addUsage('errors'); log(`ai empty answer page=${page} role=${role}`);

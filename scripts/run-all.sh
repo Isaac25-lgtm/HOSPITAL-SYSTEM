@@ -8,12 +8,15 @@ RT="bash $(dirname "$0")/run-test.sh"; [ -f "$(dirname "$0")/run-test.sh" ] || R
 # Keep a suite's results. Suites without a RESULTS line are read from their PASS/FAIL lines. A suite that never reached
 # its end ("RESULTS", "ALL PASSED", "RESULT:", "END") gets a failed entry, so a crash can never look like a pass.
 save() {
-  local t; t=$(cat)
+  local t v; t=$(cat)
   if echo "$t" | grep -q '^RESULTS '; then echo "$t" | grep '^RESULTS ' | tail -1 | sed 's/^RESULTS //' > "$OUT/$1.json"
   else
     { echo "$t" | grep -E '^(PASS|FAIL) \|'; echo "$t" | grep -qE '^(ALL PASSED|RESULT:|END )' || echo 'FAIL | the suite did not reach its end'; } \
       | jq -R 'split(" | ") | { step: .[1], pass: (.[0] == "PASS"), note: (.[2:] | join(" | ")) }' | jq -s . > "$OUT/$1.json"
   fi
+  # what only the runner can see (page errors, a bad exit) counts as a failed check of the suite
+  v=$(echo "$t" | grep '^FAIL | verdict of the runner' || true)
+  [ -z "$v" ] || { jq --arg v "$v" '. + [{ step: "verdict of the runner", pass: false, note: $v }]' "$OUT/$1.json" > "$OUT/$1.tmp" 2>/dev/null && mv -f "$OUT/$1.tmp" "$OUT/$1.json" || echo '[{"step":"verdict of the runner","pass":false,"note":"unreadable results"}]' > "$OUT/$1.json"; }
 }
 log() { tee -a $OUT/run.log; }
 : > $OUT/run.log

@@ -20,17 +20,22 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     const service = page.locator('input#combo-box').nth(1);
     await service.click(); await service.fill('General Medicine OPD');
     await page.locator('[role=option]', { hasText: 'General Medicine OPD Consultation' }).first().click();
-    const d = new Date(Date.now() + 2 * 86400e3);
-    const mmddyyyy = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}/${d.getFullYear()}`;
+    // two days ahead on the hospital's calendar (Kampala), not on the test machine's
+    const [yyyy, mm, dd] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(Date.now() + 2 * 86400e3)).split('-');
+    const mmddyyyy = `${mm}/${dd}/${yyyy}`;
     const date = page.locator('input[id="Appointment Date"]');
     await date.click(); await page.keyboard.type(mmddyyyy, { delay: 30 }); await page.keyboard.press('Escape');
     const times = page.locator('input#time-selector');
-    await times.nth(0).fill('10:00'); await times.nth(1).fill('10:30');
     const ampm = page.locator('select[id^="time-picker-select"]');
-    await ampm.nth(0).selectOption('AM'); await ampm.nth(1).selectOption('AM');
+    // real keystrokes: text dropped into both boxes within milliseconds lets the form overwrite the end (no person can)
+    for (const [i, t] of [[0, '10:00'], [1, '10:30']]) {
+      await times.nth(i).click(); await page.keyboard.press('Control+a'); await page.keyboard.type(t, { delay: 40 });
+      await ampm.nth(i).selectOption('AM'); await page.waitForTimeout(300);
+    }
     await page.locator('label:has-text("Scheduled")').first().click();
     await page.fill('textarea', 'Follow-up review after malaria treatment (demo).');
     await shot(page, 'wf-appt-1-form');
+    const reply = page.waitForResponse(r => r.request().method() === 'POST' && /\/openmrs\/ws\/rest\/v1\/appointment(\?|$)/.test(r.url()), { timeout: 30000 }).catch(() => null);
     await page.click('button:has-text("Check and Save")');
     // a confirmation dialog may appear (e.g. outside service hours / overlap)
     await page.waitForTimeout(2500);
@@ -40,11 +45,18 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     await shot(page, 'wf-appt-2-saved');
     const fhirAppts = () => page.evaluate(p => fetch(`/openmrs/ws/fhir2/R4/Appointment?patient=${p}`, { headers: { Accept: 'application/fhir+json' } }).then(r => r.json()).then(j => (j.entry || []).map(e => ({ id: e.resource.id, status: e.resource.status, start: e.resource.start, svc: JSON.stringify(e.resource.serviceType || e.resource.appointmentType || '') }))).catch(() => []), P);
     let list = await fhirAppts();
-    const a = list.find(x => /General Medicine OPD/i.test(x.svc)) || list[0];
-    ok('Create appointment (General Medicine OPD, in 2 days 10:00)', !!a, a ? `${a.status}; ${new Date(a.start).toLocaleString('en-GB', { timeZone: 'Africa/Kampala' })}` : 'not found via FHIR');
+    // the appointment THIS run made (the uuid the server answered), read back from the server and compared field by field
+    const r1 = await reply, made = r1 && r1.ok() ? await r1.json().catch(() => null) : null;
+    const got = made && made.uuid ? await page.evaluate(u => fetch(`/openmrs/ws/rest/v1/appointment?uuid=${u}`).then(r => r.json()), made.uuid) : null;
+    const eat = h => Date.UTC(+yyyy, +mm - 1, +dd, Math.floor(h) - 3, (h % 1) * 60), say = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', dateStyle: 'medium', timeStyle: 'short' });
+    const right = got && got.startDateTime === eat(10) && got.endDateTime === eat(10.5) && got.patient.uuid === P && got.service.name === 'General Medicine OPD Consultation' && got.status === 'Scheduled';
+    ok('Create appointment: stored exactly as entered (General Medicine OPD, in 2 days, 10:00-10:30, this patient, Scheduled)', right,
+      got ? `${say(got.startDateTime)} to ${say(got.endDateTime)}; ${got.service.name}; ${got.status}` : 'no appointment was saved');
+    const a = made && list.find(x => x.id === made.uuid);
+    ok('The new appointment is in the patient record', !!a, a ? a.status : 'not found via FHIR');
     if (a) {
       // update through the UI: open that day's list, select the appointment, Check-in
-      const yyyy_mm_dd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const yyyy_mm_dd = `${yyyy}-${mm}-${dd}`;
       await page.goto(`${BASE}/appointments/#/home/manage/appointments/list?viewDate=${yyyy_mm_dd}`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(4000);
       const dateBox = page.locator('input[type=date]').first();
@@ -59,7 +71,8 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
       await shot(page, 'wf-appt-3-checkin');
       list = await fhirAppts();
       const a2 = list.find(x => x.id === a.id);
-      ok('Update appointment in UI persists (Check-in)', a2 && a2.status !== a.status, `${a.status} -> ${a2 && a2.status}`);
+      const g2 = await page.evaluate(u => fetch(`/openmrs/ws/rest/v1/appointment?uuid=${u}`).then(r => r.json()), made.uuid);
+      ok('Check-in on the screen is stored, time unchanged', a2 && g2.status === 'CheckedIn' && g2.startDateTime === eat(10), `${a.status} -> ${g2.status}`);
     }
     }
     // ---------- patient document ----------

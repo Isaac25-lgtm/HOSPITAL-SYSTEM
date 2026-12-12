@@ -24,7 +24,7 @@ Hospitals will later run it offline on their own network.
 | 4 | Audit 5: interrupted sessions, live statistics | Done, verified (`dec12-resilience.js`, `dec12-refresh.py`) |
 | 5a | Audit 4: money safety (duplicates, overpayment, wrong patient, cashier deletes) | Done, verified live (`wf-billing-safety.js`, 20 of 20; 9 checks failed before the fix) |
 | 5b | Audit 4: items per visit and reconciliation | Done, verified live (`journey-multi.sh 2`: every suite and total passed) |
-| 6 | Audit 7: older tests must fail on missing outcomes | Partly done, see section 4 |
+| 6 | Audit 7: older tests must fail on missing outcomes | **In progress**, see section 4 |
 | 7 | Full run (`run-all.sh`, `journey-multi.sh`), then the final report | To do |
 | - | Audit 6: offline install, off-site backup, restore proof | **Parked by the owner (12 Dec 2026). Do not start.** |
 
@@ -52,12 +52,23 @@ Fixed on the server, so every browser is covered:
 Left as Crater has it, for the owner to decide: a payment may be recorded without an invoice (a deposit), and a cashier may
 still edit a payment. Nearly all payments of the synthetic history carry no payment mode, so their receipts show "-".
 
-## 4. Tests: what is left
+## 4. Tests
 
-- `wf-billing.js` uses the same three items whatever was ordered.
-- `wf-appt-docs.js` accepts any appointment; it must check the one it made (see how `wf-appt-time.js` reads it back).
-- `run-all.sh` was changed to add suites and to count a crashed suite as failed. That version has not been run yet.
-- Older `wf-*.js` suites print a RESULTS line but exit 0 even when a check fails.
+`run-test.sh` now gives one verdict for every `wf-*` and `ux-*` suite, whatever the suite itself does: a failed check, a crash,
+an early end, no check at all, an uncaught page error or a server error (5xx) fails the run. Proven with planted faults.
+A suite that causes errors on purpose prints a line starting `EXPECT_ERRORS `. `run-all.sh` counts that verdict too.
+
+First strict full run (12 Dec, 10:40): 212 of 215 checks passed. The three it caught, all hidden by the old runner:
+
+| Found | Cause | State |
+|---|---|---|
+| Older appointment test stored 10:15 instead of 10:30 | The test dropped text into both boxes faster than a person can | Test types like a person now; to be rerun |
+| Ask Vipers AI gave no answer; other answers cut mid-sentence | Provider sometimes answers with nothing; limit of 300 tokens too small | Fixed in `server.js` with tests; **image still to be rebuilt on the VM** |
+| 62 server errors on ward screens | Ward Nurse and Administrator lack the privilege patient photos need, so they never see any photo | Find the privilege (compare role privileges with Doctor and Reception), add it in `05-demo-accounts.sh` |
+
+Then run `run-all.sh` again (give `EMPTY_PATIENT=<uuid of a patient whose last visit has no medicines>`) and the suites it does
+not include: `wf-cards*.js`, `wf-billing-exit.js`, `wf-stats.js`, `wf-qa-fixes.js`, `wf-loading.js`, `wf-spin-*.js`, `wf-reset-ui.js`
+(it cancels, never resets), `ux-sweep.js` with and without `MOBILE=1`.
 
 ## 5. How to work
 

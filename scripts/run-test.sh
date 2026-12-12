@@ -13,7 +13,23 @@ source /opt/vipers/secrets/addons.env
 source /opt/vipers/secrets/vipers.env
 HOSTS=$(grep ^DEMO_HOSTS /opt/vipers/edge/edge.env | cut -d= -f2 | tr -d ' ')
 BASE="https://${HOSTS%%,*}"
+OUTF=$(mktemp); trap 'rm -f "$OUTF"' EXIT
 docker run --rm --ipc=host -v /opt/vipers/tests:/t -w /t \
   -e BASE="$BASE" -e GATE_CODE="$GATE_CODE" -e OWNER_PW="$OPENMRS_OWNER_PASSWORD" -e CRATER_OWNER_PW="$CRATER_OWNER_PASSWORD" \
   $(for kv in "${@:2}"; do echo "-e $kv"; done) \
-  $PW_IMAGE node "$1"
+  $PW_IMAGE node "$1" 2>&1 | tee "$OUTF"
+RC=${PIPESTATUS[0]}
+# One verdict for every acceptance suite (wf-*, ux-*), whatever the suite itself does (Codex audit 12 Dec 2026, finding 7):
+# a failed check, a crash, an early end, no check at all, an uncaught page error or a server error all fail the run.
+case "$(basename "$1")" in wf-*|ux-*) ;; *) exit "$RC" ;; esac
+verdict() { echo "FAIL | verdict of the runner | $1"; BAD=1; }
+BAD=0
+[ "$RC" = 0 ] || verdict "the suite ended with code $RC"
+grep -qE '^FAIL( |$)' "$OUTF" && BAD=1
+grep -qE '^PASS ' "$OUTF" || verdict "no check passed"
+grep -qE '^(RESULTS |ALL PASSED|RESULT:|END |=== )' "$OUTF" || verdict "the suite did not reach its end"
+if ! grep -q '^EXPECT_ERRORS ' "$OUTF"; then
+  E=$(grep -E '^(PAGEERROR|SERVERERROR) \| ' "$OUTF" | sort | uniq -c | sort -rn | head -3 | sed 's/^ *//' | tr '\n' ';' | cut -c1-400)
+  [ -z "$E" ] || verdict "errors in the pages: $E"
+fi
+exit "$BAD"

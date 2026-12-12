@@ -18,8 +18,8 @@ async function browser(viewport = { width: 1366, height: 768 }) {
   const page = await ctx.newPage();
   page.setDefaultTimeout(45000);
   const errors = [];
-  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
-  page.on('response', r => { if (r.status() >= 500) errors.push(`${r.status()} ${r.url()}`); });
+  page.on('pageerror', e => { errors.push('pageerror: ' + e.message); console.log('PAGEERROR | ' + e.message.split('\n')[0].slice(0, 200)); });
+  page.on('response', r => { if (r.status() >= 500) { errors.push(`${r.status()} ${r.url()}`); console.log(`SERVERERROR | ${r.status()} ${r.request().method()} ${r.url().split('?')[0].slice(0, 160)}`); } });
   // CAPTURE=1: print every data-changing request the screens send (method, path, body) - how the demo-history
   // generator learns the exact calls each screen makes. Test data only; never used on a hospital's server.
   if (process.env.CAPTURE === '1') page.on('request', q => {
