@@ -15,12 +15,21 @@ const VIEW = PHONE ? { width: 390, height: 844 } : { width: 1440, height: 860 };
 const DIR = path.join(OUT, 'ux' + (PHONE ? '-phone' : ''));
 fs.mkdirSync(DIR, { recursive: true });
 const ROLES = [['Reception', 'reception'], ['Doctor', 'doctor'], ['Ward Nurse', 'nurse'], ['Laboratory', 'lab'], ['Administrator', 'admin'], ['Cashier', 'cashier']];
-const patientUuid = page => page.evaluate(() => fetch('/openmrs/ws/rest/v1/patient?q=Nakato&v=custom:(uuid)', { headers: { Accept: 'application/json' } })
-  .then(r => r.json()).then(j => j.results[0] && j.results[0].uuid)).catch(() => null);
+// a patient who is in clinic now: a consultation can only be opened on an open visit (the first Nakato had none)
+const patientUuid = page => page.evaluate(async () => {
+  const get = u => fetch(u, { headers: { Accept: 'application/json' } }).then(r => r.json());
+  for (const n of ['Nakato', 'Wftest', 'Mobtest', 'Okello', 'Namu']) {
+    for (const p of (await get(`/openmrs/ws/rest/v1/patient?q=${n}&limit=30&v=custom:(uuid)`)).results || []) {
+      const v = await get(`/openmrs/ws/rest/v1/visit?patient=${p.uuid}&includeInactive=false&v=custom:(uuid)`);
+      if ((v.results || []).length) return p.uuid;
+    }
+  }
+  return null;
+}).catch(() => null);
 const DEEP = {
   doctor: async (page, go) => {
     const uuid = await patientUuid(page);
-    if (!uuid) return;
+    if (!uuid) throw new Error('no patient with an open visit: the chart screens were NOT checked');
     await go('patient-dashboard', `/bahmni/clinical/#/default/patient/${uuid}/dashboard`);
     await go('consultation-orders', `/bahmni/clinical/#/default/patient/${uuid}/dashboard/orders?encounterUuid=active`);
     await go('consultation-meds', `/bahmni/clinical/#/default/patient/${uuid}/dashboard/treatment?encounterUuid=active&tabConfigName=allMedicationTabConfig`);

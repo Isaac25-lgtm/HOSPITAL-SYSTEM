@@ -10,12 +10,14 @@ find /opt/vipers/tests -maxdepth 1 -name '*.js' -exec sed -i 's/\r$//' {} +
 cd /opt/vipers/tests
 [ -d node_modules/playwright ] || docker run --rm -v /opt/vipers/tests:/t -w /t $PW_IMAGE npm i --silent --no-audit --no-fund playwright@1.48.2 >/dev/null 2>&1
 source /opt/vipers/secrets/addons.env
-source /opt/vipers/secrets/vipers.env
 HOSTS=$(grep ^DEMO_HOSTS /opt/vipers/edge/edge.env | cut -d= -f2 | tr -d ' ')
 BASE="https://${HOSTS%%,*}"
+# No owner password is given to a test, and secrets are passed by name only: until 12 Dec 2026 both owner passwords stood
+# on this command line, where anyone who can list processes could read them.
+export BASE GATE_CODE
 OUTF=$(mktemp); trap 'rm -f "$OUTF"' EXIT
 docker run --rm --ipc=host -v /opt/vipers/tests:/t -w /t \
-  -e BASE="$BASE" -e GATE_CODE="$GATE_CODE" -e OWNER_PW="$OPENMRS_OWNER_PASSWORD" -e CRATER_OWNER_PW="$CRATER_OWNER_PASSWORD" \
+  -e BASE -e GATE_CODE \
   $(for kv in "${@:2}"; do echo "-e $kv"; done) \
   $PW_IMAGE node "$1" 2>&1 | tee "$OUTF"
 RC=${PIPESTATUS[0]}

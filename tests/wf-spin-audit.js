@@ -42,7 +42,7 @@ async function check(page, errors, label, url) {
       await page.goto(BASE + '/bahmni-v2/home/', { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('a[class*="AppTile_tile"]', { timeout: 30000 }).catch(() => {});
       const tiles = await page.$$eval('a[class*="AppTile_tile"]', as => as.map(a => a.href)).catch(() => []);
-      const urls = [...new Set([...tiles, ...EXTRA.map(u => BASE + u)])];
+      const urls = [...new Set([...tiles, ...EXTRA.filter(u => !(user === 'demo.cashier' && /\/clinical\//.test(u))).map(u => BASE + u)])];   // (a cashier has no chart: wf-access-limits.js)
       for (const u of urls) await check(page, errors, user, u);
     } catch (e) { ok(`${user}: unexpected error`, false, e.message.split('\n')[0]); }
     await b.close();

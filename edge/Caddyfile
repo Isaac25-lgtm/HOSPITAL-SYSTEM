@@ -102,6 +102,14 @@ Disallow: /" 200
 		handle /vipers-ai/* {
 			reverse_proxy vipers-addons:8080
 		}
+		# the older screens report their script errors to /log, which Bahmni Lite has no service for (it answered 500)
+		@applog {
+			method POST
+			path /log
+		}
+		handle @applog {
+			reverse_proxy vipers-addons:8080
+		}
 		# Biostatistics page, and its data under /openmrs so that the browser sends its OpenMRS session (cookie path
 		# /openmrs) for the add-on to check
 		handle /vipers-stats* {
@@ -173,6 +181,22 @@ Disallow: /" 200
 				handle_response @missing {
 					header Content-Type "application/json; charset=utf-8"
 					respond "{}" 200
+				}
+			}
+		}
+		# FHIR: observations only for roles that may read them (the module itself does not check; see fhirGate in server.js).
+		# Matched anywhere in the address, because OpenMRS also serves the module under a second path.
+		@fhir path_regexp (?i)fhir2
+		handle @fhir {
+			forward_auth vipers-addons:8080 {
+				uri /vipers-gate/fhir
+			}
+			reverse_proxy https://proxy:443 {
+				header_up Host {host}
+				header_down Location ^http://(.*)$ https://$1
+				header_up X-Forwarded-Proto https
+				transport http {
+					tls_insecure_skip_verify
 				}
 			}
 		}

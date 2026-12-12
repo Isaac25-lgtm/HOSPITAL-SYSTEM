@@ -19,7 +19,9 @@ async function browser(viewport = { width: 1366, height: 768 }) {
   page.setDefaultTimeout(45000);
   const errors = [];
   page.on('pageerror', e => { errors.push('pageerror: ' + e.message); console.log('PAGEERROR | ' + e.message.split('\n')[0].slice(0, 200)); });
-  page.on('response', r => { if (r.status() >= 500) { errors.push(`${r.status()} ${r.url()}`); console.log(`SERVERERROR | ${r.status()} ${r.request().method()} ${r.url().split('?')[0].slice(0, 160)}`); } });
+  // the older screens catch their own script errors and only report them to /log
+  page.on('request', r => { if (r.method() === 'POST' && /\/log$/.test(r.url())) { let m = ''; try { m = r.postDataJSON().errorMessage; } catch (e) {} errors.push('pageerror: reported by the app: ' + m); console.log('PAGEERROR | reported by the app: ' + String(m).slice(0, 200) + ' | on ' + page.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 90)); } });
+  page.on('response', r => { if (r.status() >= 500) { errors.push(`${r.status()} ${r.url()}`); console.log(`SERVERERROR | ${r.status()} ${r.request().method()} ${r.url().split('?')[0].slice(0, 160)}`); console.log(`  on ${page.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 120)}; sent: ${(r.request().postData() || '-').slice(0, 600)}`); } });
   // CAPTURE=1: print every data-changing request the screens send (method, path, body) - how the demo-history
   // generator learns the exact calls each screen makes. Test data only; never used on a hospital's server.
   if (process.env.CAPTURE === '1') page.on('request', q => {

@@ -58,17 +58,23 @@ still edit a payment. Nearly all payments of the synthetic history carry no paym
 an early end, no check at all, an uncaught page error or a server error (5xx) fails the run. Proven with planted faults.
 A suite that causes errors on purpose prints a line starting `EXPECT_ERRORS `. `run-all.sh` counts that verdict too.
 
-First strict full run (12 Dec, 10:40): 212 of 215 checks passed. The three it caught, all hidden by the old runner:
+Found by the strict runner on 12 Dec, all hidden before, and fixed:
 
-| Found | Cause | State |
-|---|---|---|
-| Older appointment test stored 10:15 instead of 10:30 | The test dropped text into both boxes faster than a person can | Test types like a person now; to be rerun |
-| Ask Vipers AI gave no answer; other answers cut mid-sentence | Provider sometimes answers with nothing; limit of 300 tokens too small | Fixed in `server.js` with tests; **image still to be rebuilt on the VM** |
-| 62 server errors on ward screens | Ward Nurse and Administrator lack the privilege patient photos need, so they never see any photo | Find the privilege (compare role privileges with Doctor and Reception), add it in `05-demo-accounts.sh` |
+| Found | Fix |
+|---|---|
+| Ask Vipers AI: 2 of 5 answers cut mid-sentence, 1 empty | Limit 600, ends at a complete step, one second try (`server.js`, `edge.env`) |
+| Ward Nurse, Administrator, Laboratory and Cashier never saw a patient photo (server error instead) | Privilege "Get Patient Photo" for every role (`05-demo-accounts.sh`) |
+| The Cashier could read vital signs, ward notes and laboratory results through the server | Two privileges removed; FHIR observations (which OpenMRS never checks) stopped at the edge (`fhirGate` in `server.js`, `@fhir` in `edge/Caddyfile`) |
+| The test runner showed both owner passwords in the process list | No owner password is given to tests any more |
+| Script errors of the older screens were lost (`/log` answered 500) | Logged without patient details |
+| Older tests: appointment typed faster than a person can; consultation opened for a patient not in clinic | Tests corrected |
 
-Then run `run-all.sh` again (give `EMPTY_PATIENT=<uuid of a patient whose last visit has no medicines>`) and the suites it does
-not include: `wf-cards*.js`, `wf-billing-exit.js`, `wf-stats.js`, `wf-qa-fixes.js`, `wf-loading.js`, `wf-spin-*.js`, `wf-reset-ui.js`
-(it cancels, never resets), `ux-sweep.js` with and without `MOBILE=1`.
+`wf-access-limits.js` proves that no role can raise its own access or change another account, and what the Cashier can read.
+
+To finish this phase: `run-all.sh` (with `EMPTY_PATIENT=<uuid of a patient whose last visit has no medicines>`), then the suites
+it does not include: `wf-cards*.js`, `wf-billing-exit.js`, `wf-stats.js`, `wf-qa-fixes.js`, `wf-loading.js`, `wf-spin-*.js`,
+`wf-reset-ui.js` (it cancels, never resets), `ux-sweep.js` with and without `MOBILE=1`. One open question: a single server error
+on `/openmrs/ws/rest/v1/session` in one run of `wf-billing-exit.js`; see whether it returns.
 
 ## 5. How to work
 
@@ -93,6 +99,8 @@ not include: `wf-cards*.js`, `wf-billing-exit.js`, `wf-stats.js`, `wf-qa-fixes.j
 
 ## 7. Waiting for the owner
 
+- **Change the two owner passwords** (OpenMRS `superman`, Crater owner). They were visible in the server's process list while
+  tests ran, and appeared once in a Claude session on 12 Dec. They are not in this repository.
 - The public repository shows the owner's email and a billing account number (`CLEANUP.md`, `CLOUD_COSTS.md`, commit
   authors). Simplest fix: make the repository private. The owner said "later".
 - A restore test on a separate clean server costs a little money and needs approval (part of the parked phase).

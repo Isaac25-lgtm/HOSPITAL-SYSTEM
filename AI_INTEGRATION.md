@@ -20,7 +20,7 @@ Browser (vipers.js)                    vipers-addons (Node 22, on the server)   
 - **Model:** `deepseek-flash` (confirmed in the live `/models` list on 25 Oct 2026). Endpoint: `https://api.deepseek.com/chat/completions` (OpenAI-compatible).
 - **Context sent:** current screen id (e.g. `lab-results`), role name (e.g. `Doctor`), the question, at most the last 4 chat turns, and the verified help steps for that screen. Free-text forwarding is disabled by default (AI_ALLOW_FREE_TEXT=false). With explicit opt-in, question/history and filtered screen labels reach the provider; regex filters cannot guarantee removal of identifiers.
 - **Page awareness:** the browser reports the screen id; the server adds that screen's verified steps, so "How do I enter results?" on the Lab screen gets lab steps.
-- **Answer length:** system prompt asks for at most 170 words; hard cap `AI_MAX_OUTPUT_TOKENS=300`.
+- **Answer length:** system prompt asks for at most 170 words; hard cap `AI_MAX_OUTPUT_TOKENS=600` (300 cut some answers mid-sentence). An answer that still reaches the cap ends at its last complete step; an empty answer is asked again once.
 
 ## The API key
 
@@ -46,7 +46,7 @@ Then revoke the old key in the DeepSeek dashboard. **The original key was pasted
 | `AI_ENABLED` | `true` | `false` = static help only (offline installs) |
 | `AI_DAILY_TOKEN_LIMIT` | 250 000 | after this, users get the Help fallback until midnight UTC |
 | `AI_TOTAL_TOKEN_LIMIT` | 1 500 000 | lifetime ceiling for the demo |
-| `AI_MAX_OUTPUT_TOKENS` | 300 | per answer |
+| `AI_MAX_OUTPUT_TOKENS` | 600 | per answer |
 | `AI_IP_PER_MINUTE` / `AI_IP_PER_DAY` | 6 / 80 | per public IP |
 
 Usage is persisted in the `addons-data` volume (`ai-usage.json`). Live status (no secrets): `https://<demo host>/vipers-ai/api/status` after passing the gate.

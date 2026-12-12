@@ -308,6 +308,18 @@ async function chat(req, res) {
   } finally { inflight--; reserved -= AI_EST_TOKENS; }
 }
 
+// ---------- error reports of the older screens ----------
+// Only the kind of error and the module are kept: no address, no patient id, no free text.
+async function appLog(req, res) {
+  try {
+    const j = JSON.parse(await readBody(req, 65536));
+    const area = (/\/bahmni\/([a-z-]{1,30})\//.exec(String(j.errorUrl || '')) || [])[1] || 'other';
+    const m = /^(?:Uncaught )?([A-Za-z]*(?:Error|Exception)): (Cannot (?:read|set) propert(?:y|ies) of (?:undefined|null)(?: \((?:reading|setting) '[A-Za-z_$]{1,40}'\))?|[A-Za-z_$.]{1,60} is not (?:a function|defined))/.exec(String(j.errorMessage || ''));
+    if (hit('applog', 60, 60e3)) log(`screen error area=${area} ${m ? m[1] + ': ' + m[2] : 'other error'}`);
+  } catch (e) { /* an unreadable report is dropped */ }
+  res.writeHead(204); res.end();
+}
+
 // ---------- gate pages ----------
 function gatePage(next, msg = '') {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -415,11 +427,11 @@ async function demoReset(req, res) {
 // The OpenMRS session cookie is scoped to /openmrs, so the edge routes /openmrs/vipers-stats/* here: the browser sends it.
 // Every request asks OpenMRS (no cached decision): a removed privilege or an ended session takes effect at once (Codex
 // review 2026-12-11). The open page asks every 20 seconds (live); an unchanged file answers 304 (ETag), so each check costs one session lookup.
-async function openmrsUser(req) {
+async function openmrsUser(req, basic = '') {
   const jar = String(req.headers.cookie || '').split(/;\s*/).filter(c => /^JSESSIONID=[\w.-]+$/.test(c));
-  if (!jar.length) return null;
+  if (!jar.length && !basic) return null;
   const r = await fetch(`${OPENMRS_URL}/openmrs/ws/rest/v1/session?v=custom:(authenticated,user:(username,privileges:(name),roles:(name)))`,
-    { headers: { Cookie: jar.join('; '), Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    { headers: { ...(jar.length ? { Cookie: jar.join('; ') } : {}), ...(basic ? { Authorization: basic } : {}), Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   const j = r.ok ? await r.json() : null;
   return j && j.authenticated && j.user ? j.user : null;
 }
@@ -439,6 +451,35 @@ async function statsData(req, res) {
       res.writeHead(200, headers); res.end(data);
     });
   });
+}
+
+// ---------- observations through FHIR ----------
+// OpenMRS's FHIR module answers Observation requests for ANY signed-in user without checking "Get Observations"
+// (found 12 Dec 2026: the cashier could read vital signs and laboratory values). The edge asks here before passing a FHIR
+// request on. Requests that can not return observations pass at once; for the others the person's privilege decides. The
+// answer is kept for 30 seconds per session, so a chart with dozens of requests costs one look-up. No answer = no data.
+const FHIR_OBS = /observation|_revinclude|_include|_has\b|\$(?:everything|lastn|graphql|export)/i;
+function fhirSensitive(method, uri) {
+  let u = String(uri || ''); for (let i = 0; i < 3; i++) { try { const d = decodeURIComponent(u); if (d === u) break; u = d; } catch (e) { return true; } }
+  if (FHIR_OBS.test(u)) return true;
+  return !/^(GET|HEAD|OPTIONS)$/i.test(method || 'GET') && !/\/R\d\/[A-Za-z]+/.test(u.split('?')[0]);   // a bundle sent to the base address
+}
+const fhirSeen = new Map();
+async function fhirGate(req, res) {
+  const pass = () => { res.writeHead(204); res.end(); };
+  if (!fhirSensitive(req.headers['x-forwarded-method'], req.headers['x-forwarded-uri'])) return pass();
+  const basic = /^Basic [A-Za-z0-9+/=]+$/.test(req.headers.authorization || '') ? req.headers.authorization : '';
+  const key = crypto.createHash('sha256').update(String(req.headers.cookie || '') + '|' + basic).digest('hex');
+  const known = fhirSeen.get(key);
+  if (known && Date.now() - known.at < 30000) return known.may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
+  let user;
+  try { user = await openmrsUser(req, basic); } catch (e) { log('fhir access check failed:', e.message); return send(res, 503, { error: 'access check unavailable, try again' }); }
+  if (!user) return pass();                                                  // not signed in: OpenMRS itself answers 401
+  const may = (user.privileges || []).some(p => p.name === 'Get Observations') || (user.roles || []).some(r => r.name === 'System Developer');
+  if (fhirSeen.size > 2000) fhirSeen.clear();
+  fhirSeen.set(key, { may, at: Date.now() });
+  if (!may) log('fhir observations refused: role without Get Observations');
+  return may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
 }
 
 // ---------- static ----------
@@ -486,12 +527,14 @@ http.createServer(async (req, res) => {
       return res.end();
     }
     if (p === '/vipers-gate/demo-reset') return await demoReset(req, res);
+    if (p === '/vipers-gate/fhir') return await fhirGate(req, res);
     if (p === '/vipers-gate/to-billing') {
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       res.writeHead(302, { Location: `https://${host.replace(/^demo\./, 'billing.')}/`, 'Cache-Control': 'no-store' });
       return res.end();
     }
     if (p === '/vipers-ai/api/chat' && req.method === 'POST') return await chat(req, res);
+    if (p === '/log' && req.method === 'POST') return await appLog(req, res);
     if (p === '/vipers-ai/api/status') return send(res, 200, { ai: AI_ENABLED, freeText: AI_ALLOW_FREE_TEXT, model: AI_MODEL, today: usedToday(), dailyLimit: AI_DAILY_TOKENS, total: usedTotal(), totalLimit: AI_TOTAL_TOKENS });
     // site.json exists only on hospital/production servers; elsewhere answer "{}" (no special mode) instead of a 404,
     // which browsers log as an error and which, over HTTP/3, test browsers never reported as finished
