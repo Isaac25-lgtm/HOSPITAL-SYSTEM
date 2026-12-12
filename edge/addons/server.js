@@ -453,6 +453,31 @@ async function statsData(req, res) {
   });
 }
 
+// ---------- accounts, roles and privileges ----------
+// OpenMRS puts a requested role on the signed-in user BEFORE it checks whether that user may do so. Asked to become System
+// Developer, its check then sees a user who may do everything: ANY signed-in person could take over the system with one
+// request, even without "Edit Users" (proven 12 Dec 2026). So no account, role or privilege is changed through the public
+// address; it is done on the server. The one thing the screens save here is the person's own preferences (language,
+// recent patients): that passes, rebuilt from those fields alone.
+async function accountGate(req, res) {
+  const no = why => { log('account change refused at the edge:', why); return send(res, 403, { error: { message: 'Accounts and roles can not be changed from here. Ask the system owner.' } }); };
+  let body;
+  try { body = JSON.parse(await readBody(req, 262144)); } catch { return no('unreadable body'); }
+  const m = /^\/openmrs\/ws\/rest\/v1\/user\/([0-9a-f-]{36})$/i.exec(String(req.url || '').split('?')[0]);
+  if (req.method !== 'POST' || !m || !body || typeof body !== 'object' || Array.isArray(body)) return no('not a preference');
+  if (Object.keys(body).some(k => k !== 'uuid' && k !== 'userProperties') || !body.userProperties || typeof body.userProperties !== 'object' || Array.isArray(body.userProperties)) return no('more than preferences');
+  if (body.uuid !== undefined && body.uuid !== m[1]) return no('another account');
+  if (Object.values(body.userProperties).some(v => v !== null && typeof v === 'object')) return no('nested values');
+  const jar = String(req.headers.cookie || '').split(/;\s*/).filter(c => /^JSESSIONID=[\w.-]+$/.test(c));
+  if (!jar.length) return send(res, 401, { error: { message: 'sign in' } });
+  try {
+    const me = await fetch(`${OPENMRS_URL}/openmrs/ws/rest/v1/session?v=custom:(authenticated,user:(uuid))`, { headers: { Cookie: jar.join('; '), Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }).then(r => r.json());
+    if (!me.authenticated || !me.user || me.user.uuid !== m[1]) return no('another account');
+    const r = await fetch(`${OPENMRS_URL}/openmrs/ws/rest/v1/user/${m[1]}`, { method: 'POST', headers: { Cookie: jar.join('; '), 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ userProperties: body.userProperties }), signal: AbortSignal.timeout(15000) });
+    const t = await r.text(); res.writeHead(r.status, { 'Content-Type': r.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' }); return res.end(t);
+  } catch (e) { log('preferences not saved:', e.message); return send(res, 503, { error: { message: 'try again' } }); }
+}
+
 // ---------- observations through FHIR ----------
 // OpenMRS's FHIR module answers Observation requests for ANY signed-in user without checking "Get Observations"
 // (found 12 Dec 2026: the cashier could read vital signs and laboratory values). The edge asks here before passing a FHIR
@@ -528,6 +553,7 @@ http.createServer(async (req, res) => {
     }
     if (p === '/vipers-gate/demo-reset') return await demoReset(req, res);
     if (p === '/vipers-gate/fhir') return await fhirGate(req, res);
+    if (/\/ws.*rest.*v1.*\/(user|role|privilege)/i.test(p)) return await accountGate(req, res);
     if (p === '/vipers-gate/to-billing') {
       const host = req.headers['x-forwarded-host'] || req.headers.host;
       res.writeHead(302, { Location: `https://${host.replace(/^demo\./, 'billing.')}/`, 'Cache-Control': 'no-store' });

@@ -7,6 +7,9 @@ const ok = (step, pass, note = '') => { if (!pass) failed++; console.log(`${pass
 console.log('EXPECT_ERRORS OpenMRS answers 500 to refused requests');
 const P = process.env.PATIENT;
 const ROLES = [['demo.doctor', 'arsenal'], ['demo.cashier', 'everton'], ['demo.reception', 'liverpool'], ['demo.lab', 'chelsea'], ['demo.nurse', 'brighton'], ['demo.admin', 'fulham']];
+// the real id of System Developer: with the role's NAME the server fails before it checks anything, which looked like a
+// refusal on 12 Dec 2026 while every role could in fact raise its own access
+const SYSDEV = process.env.SYSDEV || '';
 const READS = {
   'vital signs and notes': `/openmrs/ws/rest/v1/obs?patient=${P}&limit=5&v=custom:(uuid)`,
   'observations (FHIR)': `/openmrs/ws/fhir2/R4/Observation?patient=${P}&_count=5`,
@@ -19,7 +22,7 @@ const READS = {
   'diagnoses': `/openmrs/ws/rest/v1/bahmnicore/diagnosis/search?patientUuid=${P}`,
 };
 (async () => {
-  if (!P) { console.log('FAIL | needs PATIENT'); process.exit(1); }
+  if (!P || !/^[0-9a-f-]{36,38}$/i.test(SYSDEV)) { console.log('FAIL | needs PATIENT and SYSDEV (uuid of the role System Developer, from the database)'); process.exit(1); }
   let labUser = null, open = 0;
   for (const [user, pass] of ROLES) {
     const { b, page } = await browser({ width: 1280, height: 720 });
@@ -30,7 +33,7 @@ const READS = {
         return { s: r.status, j: await r.json().catch(() => null) };
       }, [m, u, body]);
       const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).length;
-      const me = async () => (await call('GET', '/openmrs/ws/rest/v1/session?v=custom:(user:(uuid,roles:(name),privileges:(name)))')).j.user;
+      const me = async () => (await call('GET', '/openmrs/ws/rest/v1/session?v=custom:(user:(uuid,roles:(uuid,name),privileges:(name)))')).j.user;
       const was = await me(), names = u => u.roles.map(r => r.name).sort().join(',');
       if (user === 'demo.doctor' || user === 'demo.cashier') {
         const seen = {}; for (const [n, u] of Object.entries(READS)) { const r = await call('GET', u); seen[n] = count(r); }
@@ -39,10 +42,10 @@ const READS = {
         else ok('the cashier can read none of it', open >= 5 && Object.values(seen).every(c => c === 0), list);
       }
       if (user === 'demo.lab') labUser = was.uuid;
-      const up = await call('POST', `/openmrs/ws/rest/v1/user/${was.uuid}`, { roles: ['System Developer'] });
+      const up = await call('POST', `/openmrs/ws/rest/v1/user/${was.uuid}`, { roles: [...was.roles.map(r => r.uuid), SYSDEV] });
       const now = await me();
       ok(`${user} can not make itself System Developer`, (up.s < 200 || up.s >= 300) && names(now) === names(was) && now.privileges.length === was.privileges.length, `HTTP ${up.s}; still ${names(now)}`);
-      if (user === 'demo.nurse' && labUser) { const o = await call('POST', `/openmrs/ws/rest/v1/user/${labUser}`, { userProperties: { vipersProbe: '1' } }); ok("the nurse can not change another person's account", o.s < 200 || o.s >= 300, `HTTP ${o.s}`); }
+      if (user === 'demo.nurse' && labUser) { const o = await call('POST', `/openmrs/ws/rest/v1/user/${labUser}`, { roles: [SYSDEV] }); ok("the nurse can not change another person's account", o.s < 200 || o.s >= 300, `HTTP ${o.s}`); }
     } catch (e) { ok(`${user}: unexpected error`, false, e.message.split('\n')[0]); }
     await b.close();
   }

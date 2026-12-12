@@ -34,7 +34,7 @@ echo "### appointment times" | log; $RT wf-appt-time.js PATIENT=$P LAST=$LAST 2>
 echo "### printed papers" | log; $RT wf-prints.js PATIENT=$P EMPTY=${EMPTY_PATIENT:-none} 2>&1 | log | save printed-papers
 echo "### reports" | log;    $RT wf-reports.js 2>&1 | log | save reports
 echo "### roles" | log;      $RT wf-role-navigation.js 2>&1 | log | save role-navigation
-echo "### access limits" | log; $RT wf-access-limits.js PATIENT=$P 2>&1 | log | save access-limits
+echo "### access limits" | log; $RT wf-access-limits.js PATIENT=$P SYSDEV=$(docker exec bahmni-lite-openmrsdb-1 sh -c 'mysql -N -uroot -p"$MYSQL_ROOT_PASSWORD" openmrs -e "select uuid from role where role=\"System Developer\""' 2>/dev/null) 2>&1 | log | save access-limits
 echo "### admin" | log;      $RT wf-admin.js 2>&1 | log | save admin
 echo "### tour" | log;       $RT wf-tour.js 2>&1 | log | save walkthrough-session
 echo "### ai" | log;         $RT wf-ai.js 2>&1 | log | save help-ai

@@ -79,6 +79,8 @@ DOCTOR_READS=$(flat "SuperAdmin" | jq -r 'map(select(startswith("Get ") or start
 # 2.0 consultation pad sections are gated by these (absent from the stock Doctor role in this release)
 CLIN_WRITE='Add Allergies|Edit Allergies|Remove Allergies|Task: Modify Allergies|Add Diagnoses|Edit Diagnoses|Delete Diagnoses|Add Conditions|Edit Conditions|Edit Encounters|Edit Observations|Edit Notes|Edit Immunizations'
 LAB_WRITE='Add Diagnostic Report|Edit Diagnostic Report|Add Observations|Edit Observations|Add Encounters|Edit Encounters|Edit Orders'
+# "Edit Users" stays: Bahmni saves each person's settings with it while signing in (without it nobody could sign in, 12 Dec 2026).
+# Changing accounts or roles is stopped at the edge instead (accountGate in server.js, @accounts in the Caddyfile).
 # (every role may see the patient's photo: without "Get Patient Photo" the server answers 500 for each picture)
 role "VIPERS Receptionist" "Demo: registration, visits, appointments, documents" "FrontDesk" "app:lab-lite|app:reports|app:appointments:adminTab" "$DOCTOR_READS|$DOCS_WRITE"
 role "VIPERS Doctor" "Demo: consultations, vitals, diagnoses, prescriptions, lab orders, inpatients" "Doctor|InPatient-App" "app:admin|app:lab-lite|app:appointments:adminTab" "$DOCTOR_READS|$CLIN_WRITE|$DOCS_WRITE|$STATS"

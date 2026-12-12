@@ -184,6 +184,20 @@ Disallow: /" 200
 				}
 			}
 		}
+		# Nobody changes accounts, roles or privileges through the public address (see accountGate in server.js: OpenMRS lets
+		# any signed-in user take System Developer). Loose on purpose: OpenMRS also accepts //, /./ and ;x=1 in addresses.
+		@accounts {
+			not method GET HEAD OPTIONS
+			path_regexp (?i)/ws.*rest.*v1.*/(user|role|privilege)
+		}
+		handle @accounts {
+			reverse_proxy vipers-addons:8080
+		}
+		# OpenMRS's own administration pages (accounts, roles, modules) are for the owner on the server, not the internet
+		@omrsadmin path_regexp (?i)^/openmrs[^/]*/+(admin|module/legacyui|ms/legacyui|owa/addonmanager)
+		handle @omrsadmin {
+			respond "Not available from here." 403
+		}
 		# FHIR: observations only for roles that may read them (the module itself does not check; see fhirGate in server.js).
 		# Matched anywhere in the address, because OpenMRS also serves the module under a second path.
 		@fhir path_regexp (?i)fhir2

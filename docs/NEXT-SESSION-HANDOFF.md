@@ -69,7 +69,16 @@ Found by the strict runner on 12 Dec, all hidden before, and fixed:
 | Script errors of the older screens were lost (`/log` answered 500) | Logged without patient details |
 | Older tests: appointment typed faster than a person can; consultation opened for a patient not in clinic | Tests corrected |
 
-`wf-access-limits.js` proves that no role can raise its own access or change another account, and what the Cashier can read.
+| **Any signed-in user could make itself System Developer with one request** (an OpenMRS flaw: the new role is applied before the permission is checked) | Account, role and privilege changes are refused at the public address (`accountGate` in `server.js`, `@accounts` in `edge/Caddyfile`); own preferences still save |
+
+`wf-access-limits.js` checks, with real role ids, that no role can raise its own access or change another account, and what the
+Cashier can read. An earlier version used a malformed request and passed wrongly.
+
+**Do not remove "Edit Users" from the roles:** Bahmni needs it during sign-in. Removing it stopped sign-in on the live demo on
+12 Dec from about 12:55 to 13:20. Try role changes on one account first and run `wf-role-navigation.js` before applying them to all.
+
+**For a hospital installation:** the account block works only at the public edge. Anyone who can reach OpenMRS directly
+(ports 8443/8080 on the server) could still use the flaw, so those must stay closed to the hospital network.
 
 Full run of 12 Dec, 12:05 to 12:45, all under the strict runner: 15 of 16 suites of `run-all.sh`, the 10 other suites, both
 screen sweeps' 58 screens and the money tests passed. What it still reported:
@@ -93,6 +102,10 @@ Run `run-all.sh` with `EMPTY_PATIENT=<uuid of a patient whose last visit has no 
 - `server.js` is inside an image: `vipers dc build vipers-addons && vipers dc up -d --force-recreate vipers-addons`.
 - Settings overlay: run `07-branding.sh` from `/root/vipers-hospital-deploy/scripts`. Always update that kit copy on the VM too.
 - **Prove a test fails on the old behaviour before fixing.** Check stored data, not only the screen. Dates are Kampala time.
+
+**Better way to deploy (owner's request, 12 Dec; not built yet).** The PC's line drops often, so long connections fail. Plan:
+push to GitHub, then one short command makes the server download that version itself, install it, run its checks and put the
+previous version back if a check fails. Until then: upload one archive, start it with `bg.sh`, read the log with short calls.
 
 ## 6. Owner's rules
 

@@ -57,5 +57,7 @@ W=(-sk -m 120 -o /dev/null -u "superman:$OPENMRS_OWNER_PASSWORD")
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/bahmni/terminologies/concepts?limit=20&locale=en&term=malaria" || true
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/patient?q=test&v=default" || true
 if curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "ready: OpenMRS answering"
+  # the restored database carries the roles it was saved with: apply ours before anyone uses the demo (the guard would only within 15 minutes)
+  QUIET=1 VIPERS_OPS_LOCK_HELD=1 bash "$(dirname "$0")/05-demo-accounts.sh" || echo "WARNING: demo roles not re-applied; the guard retries within 15 minutes"
   [ "$RF" = 0 ] || { echo "RESTORE INCOMPLETE: '$NAME' restored and running, but the demo history dates were not rolled forward"; exit 1; }
 else echo "RESTORE NOT CONFIRMED: data imported but OpenMRS is not answering - check with: vipers health"; exit 1; fi
