@@ -91,7 +91,7 @@ DX = ['Falciparum malaria', 'Severe malaria', 'Acute upper respiratory infection
       'Conjunctivitis']
 # billing price list (Crater item names) for what a visit used
 BILL_CONSULT = {'new': 'OPD Consultation', 'chronic': 'Specialist Consultation', 'anc': 'Antenatal Care Visit'}
-BILL_TEST = {'rdt': 'Rapid test for malaria (RDT)', 'smear': 'Blood Smear (Malaria)', 'hb': 'Complete Blood Count', 'fbs': 'Blood Sugar (RBS)'}
+BILL_TEST = {'rdt': 'Rapid test for malaria (RDT)', 'smear': 'Blood Smear (Malaria)', 'hb': 'Complete Blood Count', 'fbs': 'Blood Sugar (RBS/FBS)'}
 BILL_DRUG = {'al': 'Artemether-Lumefantrine 20/120mg x24', 'pcm': 'Paracetamol 500mg x20', 'amlo': 'Amlodipine 5mg x30'}
 BILL_REG = 'Registration / Card Fee'
 

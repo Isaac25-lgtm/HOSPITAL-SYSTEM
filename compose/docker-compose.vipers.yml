@@ -23,6 +23,7 @@ services:
       - /opt/vipers/branding/crater-guard/InvoicesController.php:/var/www/app/Http/Controllers/V1/Admin/Invoice/InvoicesController.php:ro
       - /opt/vipers/branding/crater-guard/PaymentRequest.php:/var/www/app/Http/Requests/PaymentRequest.php:ro
       - /opt/vipers/branding/crater-guard/InvoicesRequest.php:/var/www/app/Http/Requests/InvoicesRequest.php:ro
+      - /opt/vipers/branding/crater-guard/GeneratesPdfTrait.php:/var/www/app/Traits/GeneratesPdfTrait.php:ro
 
   # reports signs in to OpenMRS as reports-user; its stock template hard-codes the public default password.
   # Use a template whose password comes from REPORTS_SERVICE_PASSWORD (set by 04-harden.sh in .env.vipers).

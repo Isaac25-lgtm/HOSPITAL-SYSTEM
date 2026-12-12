@@ -23,7 +23,7 @@ Hospitals will later run it offline on their own network.
 | 3 | Audit 3: Administrator Documents, tile order | Done, verified live (`wf-role-navigation.js`, `wf-admin.js`) |
 | 4 | Audit 5: interrupted sessions, live statistics | Done, verified (`dec12-resilience.js`, `dec12-refresh.py`) |
 | 5a | Audit 4: money safety (duplicates, overpayment, wrong patient, cashier deletes) | Done, verified live (`wf-billing-safety.js`, 20 of 20; 9 checks failed before the fix) |
-| 5b | Audit 4: items per visit and reconciliation | **In progress**, see section 3 |
+| 5b | Audit 4: items per visit and reconciliation | Done, verified live (`journey-multi.sh 2`: every suite and total passed) |
 | 6 | Audit 7: older tests must fail on missing outcomes | Partly done, see section 4 |
 | 7 | Full run (`run-all.sh`, `journey-multi.sh`), then the final report | To do |
 | - | Audit 6: offline install, off-site backup, restore proof | **Parked by the owner (12 Dec 2026). Do not start.** |
@@ -42,11 +42,15 @@ Fixed on the server, so every browser is covered:
   holds these, so it runs at setup, after every demo reset and from the 15-minute guard.
 - `scripts/billing-test-cleanup.sh` removes what the test made (ids on its MADE line); it refuses anything not a test patient's.
 
-Still to do: (a) different items per visit in `journey-multi.sh` and `wf-billing.js`, compared with what that visit's doctor
-ordered; (b) a read-only reconciliation script: visits without an invoice, invoices without a visit, balances that do not add up.
+- `scripts/billing-reconcile.py` (read-only; `tests/unit-reconcile.py` plants 10 kinds of error and finds each): money faults
+  exit 1; visits without a bill, ordered but not billed and billed but not ordered are listed for review. On 12 Dec the whole
+  demo had 0 money faults; the review list is mostly bills made by the older tests.
+- `wf-billing.js CASE=malaria|followup` bills what the doctor ordered in that case, chooses Cash and checks the stored
+  payment and the receipt PDF. `journey-multi.sh` runs the reconciliation for each of its patients.
+- Invoice and receipt PDFs no longer start with 203 stray bytes (a Crater fault; strict readers refused saved files).
 
 Left as Crater has it, for the owner to decide: a payment may be recorded without an invoice (a deposit), and a cashier may
-still edit a payment.
+still edit a payment. Nearly all payments of the synthetic history carry no payment mode, so their receipts show "-".
 
 ## 4. Tests: what is left
 

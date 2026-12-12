@@ -20,7 +20,7 @@ const PATIENTS = [
   { first: 'John', last: 'Ssempala', gender: 'Male', age: 56, city: 'Entebbe', address: 'Kitoro (fictional)', phone: '0700100104', visit: true,
     consult: { diagnoses: [['Hypertension', 'Hypertension', 'Confirmed']], tests: [['Glucose', 'Fasting blood glucose measurement (mg/dL)']], meds: [{ q: 'Amlodipine', drug: 'Amlodipine 5 mg (Tablet)', dose: 1, unit: 'Tablet', freq: 'Once a day', days: 30 }], vitals: [78, 97, 16, 98.2, 158, 96] },
     appt: ['General Medicine Follow-up Consultation', 14, '10:30', 'BP review after starting amlodipine (demo)'],
-    bill: { items: ['Specialist Consultation', 'Amlodipine 5mg x30', 'Blood Sugar (RBS)'], pay: true } },
+    bill: { items: ['Specialist Consultation', 'Amlodipine 5mg x30', 'Blood Sugar (RBS/FBS)'], pay: true } },
   { first: 'Peter', last: 'Okello', gender: 'Male', age: 35, city: 'Jinja', address: 'Walukuba (fictional)', phone: '0700100105', visit: true },
   { first: 'Mary', last: 'Achieng', gender: 'Female', age: 41, city: 'Kampala', address: 'Ntinda (fictional)', phone: '0700100106', visit: false,
     appt: ['General Medicine OPD Consultation', 7, '11:00', 'New patient review (demo)'] },

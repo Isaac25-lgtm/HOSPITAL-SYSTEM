@@ -19,4 +19,8 @@ if [ "$n" != 0 ] || [ "$d" != 0 ]; then
   docker exec bahmni-lite-crater-php-1 php /var/www/artisan cache:clear > /dev/null 2>&1
   echo "billing rules applied (papers: $n setting(s), cashier: $d delete right(s) removed)"
 fi
+# one price covers the random and the fasting test; the stock list named only the random one, so fasting tests were billed wrongly
+if [ "$(M "select count(*) from items where name='Blood Sugar (RBS)'")" = 1 ] && [ "$(M "select count(*) from items where name='Blood Sugar (RBS/FBS)'")" = 0 ]; then
+  M "update items set name='Blood Sugar (RBS/FBS)', description='Random or fasting blood sugar' where name='Blood Sugar (RBS)'"; echo "price list: Blood Sugar (RBS/FBS)"
+fi
 [ "$(M "select (select count(*) from company_settings where \`option\` in ($KEYS) and value='$PAPER') >= 2 and (select count(*) from ($DEL) x) = 0")" = 1 ] || { echo "billing rules: NOT in place"; exit 1; }

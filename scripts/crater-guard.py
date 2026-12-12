@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Money safety for Crater (billing), applied to the release's own PHP files (Codex audit 12 Dec 2026, finding 4).
 
-  crater-guard.py <PaymentsController|InvoicesController|PaymentRequest|InvoicesRequest>  < stock.php  > guarded.php
+  crater-guard.py <PaymentsController|InvoicesController|PaymentRequest|InvoicesRequest|GeneratesPdfTrait>  < stock.php  > guarded.php
 
 Stock Crater checks "is this number used?" and only then saves, so two saves arriving together are both stored; it lowers
 the invoice balance before the payment is stored; and it accepts more than is due, zero, and another customer's invoice.
 The guarded controllers do each save in one transaction behind a per-company lock and re-check inside it. Every edit must
 match exactly once: a different Crater version stops the setup instead of being patched by guesswork.
+Crater also put its own web headers inside every invoice and receipt PDF (203 bytes before %PDF), so strict readers refuse a
+saved file; the trait sends the document alone.
 Crater is AGPL-3.0; this file is the source of the changes.
 """
 import sys
@@ -109,6 +111,10 @@ EDITS = {
         ('        $invoice = Invoice::createInvoice($request);\n',
          '        $invoice = \\DB::transaction(function () use ($request) {\n            $this->vipersLock($request);\n            $this->vipersCheck($request);\n\n            return Invoice::createInvoice($request);\n        });\n'),
     ], LOCK + INV_CHECK),
+    'GeneratesPdfTrait': ([
+        ('        return response()->make($pdf->stream(), 200, [\n',
+         '        // %s: the document alone (stream() is a whole web answer, headers included)\n        return response()->make($pdf->output(), 200, [\n' % MARK),
+    ], ''),
     'PaymentRequest': ([], messages('Payment', 'payment_number', 'payment', SAME_PAY)),
     'InvoicesRequest': ([], messages('Invoice', 'invoice_number', 'invoice', SAME_INV)),
 }

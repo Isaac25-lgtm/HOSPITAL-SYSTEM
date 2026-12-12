@@ -84,10 +84,10 @@ const ugx = v => (v / 100).toLocaleString('en');
     ok('double click on Save Payment: one payment, the balance adds up', s.ps.length === 1 && s.paid === 500000 && s.adds, s.text);
     const pbody = payBody;
 // read the papers themselves, not the screen
-    const paper = async (kind, hash) => { const r = await page.request.get(`${BILL}/${kind}/pdf/${hash}`); const b = await r.body(); require('fs').writeFileSync(`${OUT}/wf-billing-${kind}.pdf`, b); return { s: r.status(), t: pdfText(b) }; };
+    const paper = async (kind, hash) => { const r = await page.request.get(`${BILL}/${kind}/pdf/${hash}`); const b = await r.body(); require('fs').writeFileSync(`${OUT}/wf-billing-${kind}.pdf`, b); return { s: r.status(), clean: b.subarray(0, 5).toString() === '%PDF-', t: pdfText(b) }; };
     for (const [kind, hash, number, money] of [['invoices', s.i.unique_hash, s.i.invoice_number, '20,000'], ['payments', s.ps[0] && s.ps[0].unique_hash, s.ps[0] && s.ps[0].payment_number, '5,000']]) {
       const d = await paper(kind, hash), need = ['VIPERS HOSPITAL', me.name.split(' ').pop(), me.contact_name, number, money], gone = need.filter(x => !d.t.includes(x));
-      ok(`the printed ${kind === 'invoices' ? 'invoice' : 'receipt'} names hospital, patient, hospital number, document number and amount`, d.s === 200 && !gone.length, `missing: ${gone.join(', ') || 'nothing'}; ${d.t.slice(0, 150)}`);
+      ok(`the printed ${kind === 'invoices' ? 'invoice' : 'receipt'} names hospital, patient, hospital number, document number and amount`, d.s === 200 && d.clean && !gone.length, `${d.clean ? '' : 'stray bytes before the PDF; '}missing: ${gone.join(', ') || 'nothing'}; ${d.t.slice(0, 150)}`);
     }
     ok('the payment is tied to this invoice and this patient', s.ps.length > 0 && s.ps.every(p => p.invoice_id === A && p.customer_id === me.id), `invoice ${A}, customer ${me.id}`);
 

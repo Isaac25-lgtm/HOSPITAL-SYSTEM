@@ -69,7 +69,7 @@ for i in $(seq 1 "$N"); do
   suite doctor wf-doctor.js PATIENT=$U CASE=followup
   suite lab wf-lab.js PATIENT=$U CASE=followup
   suite appointment+document wf-appt-docs.js PATIENT=$U LAST=$L
-  suite billing wf-billing.js LAST=$L
+  suite billing wf-billing.js LAST=$L CASE=followup
   suite ward wf-inpatient.js PATIENT=$U
 done
 AFTER=$(snapshot); echo "AFTER:  $AFTER"
@@ -105,6 +105,8 @@ for i in $(seq 1 "$N"); do
   cust=$(C "select id from customers where name like '%$L%'")
   ncust=$(echo "$cust" | grep -c .); ninv=$(C "select count(*) from invoices where customer_id='${cust%%$'\n'*}'"); npay=$(C "select count(*) from payments where customer_id='${cust%%$'\n'*}'")
   [ "$ncust" = 1 ] && [ "$ninv" = 2 ] && [ "$npay" = 2 ]; check "$L: billing - one customer, one invoice and one payment per visit" $? "customers $ncust, invoices $ninv, payments $npay"
+  HNO=$(O "select identifier from patient_identifier where patient_id=$PID and voided=0 and preferred=1 limit 1")
+  rec=$(python3 $S/billing-reconcile.py --patient "$HNO" --strict 2>&1); check "$L: bills match the visits and what the doctor ordered ($HNO)" $? "$(echo "$rec" | tr '\n' ';' | cut -c1-300)"
   held=$(O "select count(*) from bed_patient_assignment_map where patient_id=$PID and date_stopped is null")
   adm=$(O "select count(*) from encounter e join encounter_type t on t.encounter_type_id=e.encounter_type where e.patient_id=$PID and e.voided=0 and t.name in ('ADMISSION','DISCHARGE')")
   [ "$held" = 0 ] && [ "${adm:-0}" -ge 2 ]; check "$L: admitted and discharged, bed released" $? "admission/discharge encounters $adm, beds held $held"

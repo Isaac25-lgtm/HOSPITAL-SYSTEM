@@ -38,7 +38,7 @@ grep -qF 'vipers_noquery;' "$CONF" || { echo "ABORT: $CONF does not use the quer
 # the guard does not recognise stops the setup here.
 GUARD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/crater-guard.py"
 G=$B/crater-guard; mkdir -p "$G"
-for f in PaymentsController:Controllers/V1/Admin/Payment InvoicesController:Controllers/V1/Admin/Invoice PaymentRequest:Requests InvoicesRequest:Requests; do
+for f in PaymentsController:Controllers/V1/Admin/Payment InvoicesController:Controllers/V1/Admin/Invoice PaymentRequest:Requests InvoicesRequest:Requests GeneratesPdfTrait:../Traits; do
   n="${f%%:*}"; fix_type "$G/$n.php"
   docker run --rm --network none --entrypoint cat "bahmni/crater-php:$(tag CRATER_PHP_IMAGE_TAG 1.0.0)" "/var/www/app/Http/${f#*:}/$n.php" > "$G/$n.stock" \
     && python3 "$GUARD" "$n" < "$G/$n.stock" > "$G/$n.tmp" || { echo "ABORT: no money guard for Crater's $n"; rm -f "$G/$n.tmp"; exit 1; }

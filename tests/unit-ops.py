@@ -177,6 +177,7 @@ with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     stock = d/'stock'; stock.mkdir()
     (stock/'PaymentsController.php').write_text('<?php\nclass P\n{\n        $payment = Payment::createPayment($request);\n        $payment = $payment->updatePayment($request);\n        Payment::deletePayments($request->ids);\n}\n', newline='\n')
     (stock/'InvoicesController.php').write_text('<?php\nclass I\n{\n        $invoice = Invoice::createInvoice($request);\n}\n', newline='\n')
+    (stock/'GeneratesPdfTrait.php').write_text('<?php\ntrait T\n{\n        return response()->make($pdf->stream(), 200, [\n}\n', newline='\n')
     for q in ('PaymentRequest', 'InvoicesRequest'): (stock/(q + '.php')).write_text('<?php\nclass Q\n{\n}\n', newline='\n')
     (d/'bin'/'docker').chmod(0o755)
     run = lambda: bash('export PATH="$1:$PATH" VIPERS_BRANDING="$2" STOCK="$4"; bash "$3"', d/'bin', br, ROOT/'scripts/stage-mounts.sh', stock)

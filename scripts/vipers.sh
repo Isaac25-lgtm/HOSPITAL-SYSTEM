@@ -8,7 +8,7 @@ DC=(docker compose --env-file .env.vipers -f docker-compose.yml -f docker-compos
 
 case "${1:-ps}" in
   up)      # refuse to start with a missing or wrong-type mount source (Docker would silently create a directory)
-           for m in /opt/vipers/branding/crater-nginx.conf /opt/vipers/branding/bahmni-reports.properties.template /opt/vipers/branding/crater-guard/{PaymentsController,InvoicesController,PaymentRequest,InvoicesRequest}.php; do
+           for m in /opt/vipers/branding/crater-nginx.conf /opt/vipers/branding/bahmni-reports.properties.template /opt/vipers/branding/crater-guard/{PaymentsController,InvoicesController,PaymentRequest,InvoicesRequest,GeneratesPdfTrait}.php; do
              [ -f "$m" ] && [ -s "$m" ] || { echo "ABORT: $m is missing or not a file - run stage-mounts.sh (02-configure.sh does)"; exit 1; }
            done
            "${DC[@]}" up -d --remove-orphans; rm -f /opt/vipers/maintenance ;;
