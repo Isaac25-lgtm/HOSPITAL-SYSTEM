@@ -8,7 +8,7 @@
 #   .\vipers.ps1 vm-stop         # stop the VM: compute charges stop (disk + IP still billed)
 #   .\vipers.ps1 vm-start        # start the VM: the app comes back by itself in ~5 minutes
 #   .\vipers.ps1 backup          # make a dated database + documents backup on the VM
-#   .\vipers.ps1 reset-demo      # restore the clean demo dataset (baseline backup)
+#   .\vipers.ps1 reset-demo      # FULL reset for everyone: the starting demo data (visitors only clear their own patients)
 #   .\vipers.ps1 ssh             # open a shell on the VM
 param([Parameter(Position = 0)][string]$Action = 'status', [Parameter(Position = 1)][string]$Arg = '')
 
@@ -26,8 +26,8 @@ switch ($Action) {
   'vm-stop'   { gcloud compute instances stop $VM --project=$P --zone=$Z }
   'vm-start'  { gcloud compute instances start $VM --project=$P --zone=$Z; 'The application needs about 5 minutes to finish starting.' }
   'backup'    { Remote "sudo bash /opt/vipers/scripts/backup.sh 2>&1 | tail -3" }
-  'reset-demo'{ $c = Read-Host 'This replaces ALL current demo data with the clean baseline. Type RESET to continue'
-                if ($c -eq 'RESET') { Remote "sudo bash /opt/vipers/scripts/reset-demo.sh baseline" } else { 'Cancelled.' } }
+  'reset-demo'{ $c = Read-Host 'This removes what EVERYONE entered and puts the starting demo data back (about 5 minutes offline). Type RESET to continue'
+                if ($c -eq 'RESET') { Remote "sudo touch /opt/vipers/edge/requests/reset; echo started. Ready in about 5 minutes" } else { 'Cancelled.' } }
   'ssh'       { gcloud compute ssh $VM --project=$P --zone=$Z --tunnel-through-iap }
   default     { Get-Content $PSCommandPath -TotalCount 14 | Select-Object -Skip 1 }
 }

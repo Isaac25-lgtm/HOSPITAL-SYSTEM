@@ -193,6 +193,14 @@ Disallow: /" 200
 		handle @accounts {
 			reverse_proxy vipers-addons:8080
 		}
+		# registering a patient: noted for the visitor's browser, so that "Clear my patients" removes only their own (server.js)
+		@register {
+			method POST
+			path /openmrs/ws/rest/v1/bahmnicore/patientprofile /openmrs/ws/rest/v1/patientprofile
+		}
+		handle @register {
+			reverse_proxy vipers-addons:8080
+		}
 		# OpenMRS's own administration pages (accounts, roles, modules) are for the owner on the server, not the internet
 		@omrsadmin path_regexp (?i)^/openmrs[^/]*/+(admin|module/legacyui|ms/legacyui|owa/addonmanager)
 		handle @omrsadmin {

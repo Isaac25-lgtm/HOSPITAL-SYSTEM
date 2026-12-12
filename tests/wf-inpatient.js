@@ -104,6 +104,7 @@ async function discharge(page, closeVisit = true) {
     ok('Admit patient (OPD visit -> IPD visit)', true, id);
     const a1 = await assignBed(page, 'Male Ward');
     ok('Assign a bed in Male Ward', /assigned/i.test(a1), a1);
+    if (process.env.STAY === '1') throw Object.assign(new Error('stays in the ward as asked'), { stay: true });   // (for wf-visitor-clear.js)
     await shot(page, 'ipd-1-assigned');
 
     // admitted list
@@ -141,7 +142,7 @@ async function discharge(page, closeVisit = true) {
     const still = (await page.innerText('body')).includes(id);
     ok('Discharge: patient leaves Admitted list and bed is freed', !still, `occupied beds now: ${occupied.join(',') || 'none'}`);
     await shot(page, 'ipd-2-discharged');
-  } catch (e) { ok('Unexpected error', false, e.message.split('\n')[0]); await shot(page, 'ipd-fail'); }
+  } catch (e) { if (e.stay) console.log('  the patient stays in the ward'); else { ok('Unexpected error', false, e.message.split('\n')[0]); await shot(page, 'ipd-fail'); } }
   if (errors.length) console.log('ERRORS', [...new Set(errors)].slice(0, 4).join(' | '));
   await b.close();
   console.log('RESULTS ' + JSON.stringify(results));

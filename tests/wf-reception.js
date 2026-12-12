@@ -71,5 +71,7 @@ const letters = n => [...String(n)].map(d => 'abcdefghij'[d]).join('');
   console.log('ERRORS', errors.slice(0, 6).join(' || '));
   console.log('RESULTS', JSON.stringify(R));
   if (uuid) console.log(`PATIENT_UUID=${uuid}`);
+  // the browser's ticket of the shared demo (wf-visitor-clear.js uses it to be the same visitor again)
+  const tk = (await page.context().cookies()).find(c => c.name === 'vp_visitor'); if (tk) console.log(`VISITOR=${tk.value}`);
   await b.close();
 })();

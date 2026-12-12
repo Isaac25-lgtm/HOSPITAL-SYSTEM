@@ -400,9 +400,12 @@ function resetState() {
     waitMinutes: Math.max(0, Math.ceil((last + RESET_COOLDOWN_MIN * 60e3 - Date.now()) / 60e3)),
   };
 }
+// The full reset removes everybody's entries, so the public page no longer offers it (owner, 12 Dec 2026): the owner runs it
+// with "vipers.ps1 reset-demo". Visitors clear their own patients (myData below). DEMO_PUBLIC_RESET=true brings it back.
+const PUBLIC_RESET = env('DEMO_PUBLIC_RESET', 'false') === 'true';
 async function demoReset(req, res) {
   if (req.method === 'GET') return send(res, 200, resetState());
-  if (req.method !== 'POST' || !resetAllowed()) return send(res, 404, { error: 'not available' });
+  if (req.method !== 'POST' || !resetAllowed() || !PUBLIC_RESET) return send(res, 404, { error: 'not available' });
   // same-origin only: a page on another site must not be able to trigger a reset
   const host = req.headers['x-forwarded-host'] || req.headers.host;
   let origin = '';
@@ -421,6 +424,80 @@ async function demoReset(req, res) {
   fs.renameSync(f + '.tmp', f);
   log('demo reset requested by a visitor');   // no IP address: visitors' details are not kept
   return send(res, 202, { ...resetState(), state: 'queued' });
+}
+
+// ---------- shared demo: each visitor clears only the patients registered from their own browser ----------
+// Everybody shares the demo accounts, so OpenMRS can not tell visitors apart. Each browser therefore carries a random ticket
+// (a cookie the page's scripts can not read; no personal details), and the one request that creates a patient passes through
+// here: the new patient's id is written down for that ticket. "Clear my patients" sends nothing but the ticket; the list is
+// looked up here, so nobody can name another visitor's patients. The host does the removal (scripts/visitor-clear.sh).
+const VISITORS = path.join(DATA_DIR, 'visitors.json'), TICKET_DAYS = 60;
+let visitors = {};
+try { visitors = JSON.parse(fs.readFileSync(VISITORS, 'utf8')) || {}; } catch {}
+function saveVisitors() {
+  const old = Date.now() - TICKET_DAYS * 86400e3;
+  for (const k of Object.keys(visitors)) if (visitors[k].at < old) delete visitors[k];
+  fs.writeFileSync(VISITORS + '.tmp', JSON.stringify(visitors), { mode: 0o600 }); fs.renameSync(VISITORS + '.tmp', VISITORS);
+}
+const ticketOf = req => (/(?:^|;\s*)vp_visitor=([0-9a-f]{48})(?:;|$)/.exec(String(req.headers.cookie || '')) || [])[1] || '';
+const ticketCookie = t => `vp_visitor=${t}; Path=/; Max-Age=${TICKET_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
+// a full reset put the starting data back: patients noted before it no longer exist
+function ownOf(t) {
+  const v = t && Object.prototype.hasOwnProperty.call(visitors, t) ? visitors[t] : null; if (!v) return null;
+  const last = Date.parse(resetState().lastReset || '') || 0;
+  const n = v.patients.length; v.patients = v.patients.filter(p => p.at > last); if (n !== v.patients.length) saveVisitors();
+  return v;
+}
+// the request that creates a patient: passed on unchanged, and its answer passed back unchanged
+async function registerPatient(req, res) {
+  const chunks = []; let size = 0;
+  try { for await (const c of req) { size += c.length; if (size > 20e6) return send(res, 413, { error: { message: 'too large' } }); chunks.push(c); } } catch { return res.destroy(); }
+  const headers = {}; for (const [k, v] of Object.entries(req.headers)) if (!/^(host|connection|content-length|transfer-encoding|accept-encoding|expect|keep-alive|te|upgrade|x-forwarded-.*)$/.test(k)) headers[k] = Array.isArray(v) ? v.join(', ') : v;
+  headers['x-forwarded-proto'] = 'https';
+  let r, body;
+  try { r = await fetch(OPENMRS_URL + req.url, { method: 'POST', headers, body: Buffer.concat(chunks), redirect: 'manual', signal: AbortSignal.timeout(90000) }); body = Buffer.from(await r.arrayBuffer()); }
+  catch (e) { log('registration not passed on:', e.message); return send(res, 502, { error: { message: 'The hospital server did not answer. Search for the patient before registering again.' } }); }
+  const out = {}; r.headers.forEach((v, k) => { if (!/^(connection|transfer-encoding|content-length|content-encoding|keep-alive|set-cookie)$/.test(k)) out[k] = v; });
+  const cookies = r.headers.getSetCookie ? r.headers.getSetCookie() : [];
+  if (r.ok && resetAllowed()) {
+    try {
+      const p = JSON.parse(body.toString('utf8')).patient, id = ((p.identifiers || [])[0] || {}).identifier || '';
+      if (/^[0-9a-f-]{36}$/i.test(p.uuid)) {
+        let t = ticketOf(req); if (!t) { t = crypto.randomBytes(24).toString('hex'); cookies.push(ticketCookie(t)); }
+        const v = ownOf(t) || (visitors[t] = { at: 0, patients: [] });
+        v.at = Date.now(); if (v.patients.length < 200) v.patients.push({ uuid: p.uuid, no: /^[A-Za-z0-9-]{1,20}$/.test(id) ? id : '', at: Date.now() });
+        saveVisitors();
+      }
+    } catch (e) { log('registered patient not noted for its visitor'); }
+  }
+  if (cookies.length) out['set-cookie'] = cookies;
+  res.writeHead(r.status, out); res.end(body);
+}
+const clearDone = id => { try { return JSON.parse(fs.readFileSync(path.join(STATUS_DIR, `clear-${id}.json`), 'utf8')); } catch { return null; } };
+async function myData(req, res) {
+  if (!resetAllowed()) return send(res, 200, { enabled: false });
+  let t = ticketOf(req); const set = {};
+  if (!t) { t = crypto.randomBytes(24).toString('hex'); set['Set-Cookie'] = ticketCookie(t); }
+  const v = ownOf(t), reply = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...set }); res.end(JSON.stringify(o)); };
+  // the host's answer to an earlier request: forget what it removed, keep what it could not
+  if (v && v.job) {
+    const d = clearDone(v.job.id);
+    if (d) { const gone = new Set(d.removed || []); v.patients = v.patients.filter(p => !gone.has(p.uuid)); v.last = { removed: gone.size, failed: (d.failed || []).length }; delete v.job; saveVisitors(); }
+    else if (Date.now() - v.job.at > 20 * 60e3) { v.last = { removed: 0, failed: v.patients.length }; delete v.job; saveVisitors(); }
+  }
+  const state = () => ({ enabled: true, state: v && v.job ? 'running' : 'idle', patients: v ? v.patients.map(p => p.no || '(no number)') : [], last: (v && v.last) || null });
+  if (req.method === 'GET') return reply(200, state());
+  if (req.method !== 'POST') return reply(405, { error: 'not allowed' });
+  let origin = ''; try { origin = new URL(req.headers.origin || '').host; } catch {}
+  if (!origin || origin !== (req.headers['x-forwarded-host'] || req.headers.host)) return reply(403, { error: 'forbidden' });
+  if (v && v.job) return reply(409, { ...state(), error: 'Your patients are being cleared already.' });
+  if (!v || !v.patients.length) return reply(200, state());
+  if (resetState().state !== 'idle') return reply(409, { ...state(), error: 'The demo is being reset just now. Try again in a few minutes.' });
+  const id = crypto.randomBytes(12).toString('hex'), f = path.join(REQ_DIR, `clear-${id}.json`);
+  fs.writeFileSync(f.replace(/json$/, 'tmp'), JSON.stringify({ patients: v.patients.map(p => p.uuid) })); fs.renameSync(f.replace(/json$/, 'tmp'), f);
+  v.job = { id, at: Date.now() }; delete v.last; saveVisitors();
+  log('a visitor clears their own patients:', v.patients.length);
+  return reply(202, state());
 }
 
 // ---------- Biostatistics data ----------
@@ -552,6 +629,8 @@ http.createServer(async (req, res) => {
       return res.end();
     }
     if (p === '/vipers-gate/demo-reset') return await demoReset(req, res);
+    if (p === '/vipers-gate/my-data') return await myData(req, res);
+    if (req.method === 'POST' && /^\/openmrs\/ws\/rest\/v1\/(bahmnicore\/)?patientprofile\/?$/.test(p)) return await registerPatient(req, res);
     if (p === '/vipers-gate/fhir') return await fhirGate(req, res);
     if (/\/ws.*rest.*v1.*\/(user|role|privilege)/i.test(p)) return await accountGate(req, res);
     if (p === '/vipers-gate/to-billing') {

@@ -1396,20 +1396,20 @@
     var t0 = Date.now(), iv = setInterval(function () { if (ready() || Date.now() - t0 > 15000) { clearInterval(iv); idle(); } }, 250);
   }
 
-  // ---------------- shared demo: notice + "Reset demo" (no automatic erase: owner decision 11 Dec 2026) ----------------
-  // Only when the server says the visitor reset is on (DEMO_RESET_ENABLED: the shared public demo, never a hospital's
-  // or a production server): a notice above the sign-in cards and a "Reset demo" button next to the DEMO label.
-  // The server only queues the request; the host restores the starting demo data (scripts/demo-wipe.sh).
-  var RESET = null;   // null until loaded; false when off; else {enabled, state, lastReset, starts, waitMinutes}
-  var WIPE_NOTE = 'Shared demo: use made-up names only. "Reset demo" puts back the starting demo hospital and its history, and removes what was entered since.';
+  // ---------------- shared demo: notice + "Clear my patients" (owner, 12 Dec 2026) ----------------
+  // Only on the shared public demo, never on a hospital's server: a notice above the sign-in cards and a button next to the
+  // DEMO label. It removes the patients registered from THIS browser and nobody else's (the server keeps the list; see
+  // myData in server.js). The full reset is the owner's, on the server.
+  var RESET = null;   // null until loaded; false when off; else {enabled, state, patients: [hospital numbers], last}
+  var WIPE_NOTE = 'Shared demo: use made-up names only. "Clear my patients" removes the patients you registered from this browser. Nobody else\'s work is touched.';
   function loadReset() {
-    fetch('/vipers-gate/demo-reset', { credentials: 'same-origin', cache: 'no-store' })
+    fetch('/vipers-gate/my-data', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (j) {
         RESET = j && j.enabled ? j : false;
         if (!RESET) return;
         var note = root && root.querySelector('.vp-badge-note'), badge = root && root.querySelector('.vp-badge');
-        if (note) note.textContent = 'Made-up names only. Reset any time';
+        if (note) note.textContent = 'Made-up names only';
         if (badge) badge.title = WIPE_NOTE;
       });
   }
@@ -1560,75 +1560,61 @@
     }
     var hdrTag = document.getElementById('vp-hdr-badge');
     if (hdrTag && hdrTag.title !== 'Demo environment. ' + WIPE_NOTE) hdrTag.title = 'Demo environment. ' + WIPE_NOTE;
+    if (BILLING) return;   // (Billing is another address with its own cookies: the button is on the hospital screens)
     var b = document.getElementById('vp-reset');
-    if (!b) b = el('button', { id: 'vp-reset', type: 'button', class: 'vp-reset-btn', text: 'Reset demo', title: 'Put the demo back to its starting data: the demo hospital and its history stay, what was entered since the last reset is removed.', onclick: openResetDialog });
+    if (!b) b = el('button', { id: 'vp-reset', type: 'button', class: 'vp-reset-btn', text: 'Clear my patients', title: 'Remove the patients you registered from this browser. Nobody else\'s work is touched.', onclick: openClearDialog });
     // placed again on every tick: the app header often renders after the first check
     if (hdrTag && hdrTag.parentNode) { if (b.previousSibling !== hdrTag) hdrTag.parentNode.insertBefore(b, hdrTag.nextSibling); }
     else { var badge = root && root.querySelector('.vp-badge'); if (badge && b.parentNode !== badge) badge.appendChild(b); }
   }
-  function openResetDialog() {
+  function openClearDialog() {
     if (root.querySelector('.vp-reset-dialog')) return;
-    var go = el('button', { type: 'button', class: 'vp-del-go', text: 'Reset now' });
+    var go = el('button', { type: 'button', class: 'vp-del-go', text: 'Clear my patients', disabled: '' });
+    var text = el('p', { text: 'Looking up the patients you registered' + ELLIPSIS });
     var msg = el('p', { class: 'vp-del-msg', role: 'status' });
-    var ov = el('div', { class: 'vp-overlay vp-reset-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Reset the demo' });
-    var close = function () { ov.remove(); };
-    // where to start from: the restore points the server offers (the demo with months of history, and an empty start)
-    var starts = (RESET && RESET.starts) || ['history'], choice = null;
-    if (starts.indexOf('empty') >= 0) {
-      var opt = function (value, title, text, checked) {
-        var r = el('input', { type: 'radio', name: 'vp-start', value: value });
-        r.checked = !!checked;
-        return el('label', { class: 'vp-start-opt' }, [r, el('span', {}, [el('strong', { text: title }), el('small', { text: text })])]);
-      };
-      choice = el('fieldset', { class: 'vp-start' }, [el('legend', { text: 'Start again from' }),
-        opt('history', 'The demo hospital with history', 'Six months of fictional patients, visits, lab results, admissions and bills, so the dashboards and Biostatistics have data. (Recommended)', true),
-        opt('empty', 'An empty start', 'Only a few example patients and no history: enter everything yourself.')]);
-    }
+    var shut = el('button', { type: 'button', class: 'vp-link', text: 'Cancel' });
+    var ov = el('div', { class: 'vp-overlay vp-reset-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Clear my patients' });
+    var busy = false, gone = false, close = function () { gone = true; ov.remove(); };
+    shut.addEventListener('click', close);
     var box = el('div', { class: 'vp-tour' }, [
-      el('h2', { text: 'Reset the demo hospital?' }),
-      el('p', { text: 'This removes everything entered since the last reset (patients, visits, results, bills), by you and by anyone else using the demo right now. The demo hospital and its history stay.' }),
-      choice || el('p', { text: 'The starting demo patients and price list are put back.' }),
-      el('p', { text: 'The system is unavailable for about 5 to 10 minutes while it resets. Nothing is erased automatically: the demo changes only when someone presses Reset demo.' }),
-      msg,
-      el('div', { class: 'vp-tour-actions' }, [el('button', { type: 'button', class: 'vp-link', text: 'Cancel', onclick: close }), el('span', { class: 'vp-grow' }), go])
-    ]);
-    go.addEventListener('click', function () {
-      go.setAttribute('disabled', ''); msg.textContent = 'Starting the reset' + ELLIPSIS;
-      var before = RESET && RESET.lastReset;
-      var picked = choice && choice.querySelector('input:checked');
-      fetch('/vipers-gate/demo-reset', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: picked ? picked.value : 'history' }) })
-        .then(function (r) { return r.json().then(function (j) { return { ok: r.status === 202, j: j }; }); })
-        .then(function (x) {
-          if (!x.ok) { msg.textContent = (x.j && x.j.error) || 'The demo could not be reset. Please try again.'; go.removeAttribute('disabled'); return; }
-          box.textContent = '';
-          box.appendChild(el('h2', { text: 'Resetting the demo' + ELLIPSIS }));
-          var note = el('p', { role: 'status', text: 'The starting demo data is being put back. This takes about 5 to 10 minutes; this page reloads by itself when the system is ready.' });
-          box.appendChild(note);
-          waitForReset(before, note);
-        })
-        .catch(function () { msg.textContent = 'The demo could not be reset. Please check the connection and try again.'; go.removeAttribute('disabled'); });
-    });
-    // a click outside closes the question, never the progress message
-    ov.addEventListener('click', function (e) { if (e.target === ov && !go.hasAttribute('disabled')) close(); });
-    ov.appendChild(box); root.appendChild(ov); go.focus();
-  }
-  function waitForReset(before, note) {
-    var t0 = Date.now(), home = BILLING ? '/' : '/bahmni/home/';
-    var ready = BILLING ? '/' : '/openmrs/ws/rest/v1/session';
-    var again = function () { setTimeout(poll, 10000); };
-    function poll() {
-      if (Date.now() - t0 > 25 * 60e3) { note.textContent = 'This is taking longer than usual. Please reload the page in a few minutes.'; return; }
-      // while the reset runs the site itself is offline for a few minutes: failed requests just mean "keep waiting"
-      fetch('/vipers-gate/demo-reset', { credentials: 'same-origin', cache: 'no-store' })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (j) {
-          if (j && j.state === 'failed') { note.textContent = 'The reset could not be completed. Please reload the page in a few minutes and try again.'; return; }
-          if (!(j && j.state === 'idle' && j.lastReset && j.lastReset !== before)) return again();
-          return fetch(ready, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { if (r.ok) location.href = home; else again(); });
-        })
-        .catch(again);
+      el('h2', { text: 'Clear the patients you registered?' }), text,
+      el('p', { text: 'Only patients registered from this browser are removed, with their visits, results, appointments and bills. The demo hospital and everyone else\'s patients stay. What you added to other patients stays too.' }),
+      msg, el('div', { class: 'vp-tour-actions' }, [shut, el('span', { class: 'vp-grow' }), go])]);
+    function ask(opt) { return fetch('/vipers-gate/my-data', Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opt || {})).then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j || {} }; }); }); }
+    function list(j) {
+      var n = (j.patients || []).length;
+      text.textContent = n ? 'You registered ' + n + (n === 1 ? ' patient: ' : ' patients: ') + j.patients.slice(0, 12).join(', ') + (n > 12 ? ' and ' + (n - 12) + ' more' : '') + '.'
+        : 'You have not registered any patient from this browser, so there is nothing to clear.';
+      if (n) go.removeAttribute('disabled'); else { go.setAttribute('disabled', ''); shut.textContent = 'Close'; }
     }
-    again();
+    function watch(t0) {
+      setTimeout(function () {
+        ask().then(function (x) {
+          if (gone) return;
+          if (x.j.state === 'running') {
+            if (Date.now() - t0 > 60000) msg.textContent = 'Still clearing' + ELLIPSIS + ' You can close this; it carries on.';
+            return watch(t0);
+          }
+          busy = false; shut.textContent = 'Close'; go.style.display = 'none';
+          var l = x.j.last || {}, n = l.removed || 0;
+          text.textContent = l.failed ? n + ' cleared. ' + l.failed + ' could NOT be cleared: try again in a few minutes.' : (n === 1 ? 'Your patient has been cleared.' : 'Your ' + n + ' patients have been cleared.');
+          msg.textContent = '';
+          // a chart of a cleared patient may still be open behind this
+          if (n && !l.failed) shut.addEventListener('click', function () { location.href = '/bahmni-v2/home/'; });
+        }).catch(function () { if (!gone) watch(t0); });
+      }, 2000);
+    }
+    go.addEventListener('click', function () {
+      if (busy) return; busy = true; go.setAttribute('disabled', ''); msg.textContent = 'Clearing your patients' + ELLIPSIS;
+      ask({ method: 'POST' }).then(function (x) {
+        if (x.s === 202 || x.j.state === 'running') return watch(Date.now());
+        busy = false; msg.textContent = x.j.error || ''; if (!x.j.error) list(x.j); else go.removeAttribute('disabled');
+      }).catch(function () { busy = false; msg.textContent = 'Not cleared: please check the connection and try again.'; go.removeAttribute('disabled'); });
+    });
+    ov.addEventListener('click', function (e) { if (e.target === ov && !busy) close(); });
+    ov.appendChild(box); root.appendChild(ov); shut.focus();
+    ask().then(function (x) { if (gone) return; if (x.j.state === 'running') { busy = true; text.textContent = 'Your patients are being cleared.'; return watch(Date.now()); } list(x.j); })
+      .catch(function () { text.textContent = 'Your patients could not be looked up. Please check the connection.'; });
   }
 
   // ---------------- spinner watchdog ----------------
@@ -1791,7 +1777,7 @@
     // also when Crater's server itself sent the browser here (the page never loaded, so nothing above could notice)
     if (store.get('billingIn') === '1') endedNote = '1';
     store.set('billingIn', '');
-    if (endedNote) box.insertBefore(el('p', { class: 'vp-cards-ended', role: 'status', text: 'Your Billing session had ended (Billing signs you out after 24 minutes without use, and a Reset demo signs everyone out). Click Enter Billing as Cashier to continue.' }), box.firstChild);
+    if (endedNote) box.insertBefore(el('p', { class: 'vp-cards-ended', role: 'status', text: 'Your Billing session had ended (Billing signs you out after 24 minutes without use, and a full reset of the demo signs everyone out). Click Enter Billing as Cashier to continue.' }), box.firstChild);
     var back = el('a', { class: 'vp-cards-back', href: HOSPITAL_HOME });
     back.innerHTML = BACK_ICON + '<span>Back to ' + BRAND + '</span>';
     box.appendChild(back);

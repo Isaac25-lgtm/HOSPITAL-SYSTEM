@@ -40,7 +40,7 @@ const same = { Origin: `https://${HOST}` };
   ok('off by default: POST refused, no request file', r.status === 404 && !fs.existsSync(file), 'status ' + r.status);
   srv.kill();
 
-  srv = await start(18092, { DEMO_RESET_ENABLED: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat, DEMO_RESET_COOLDOWN_MINUTES: '30' });
+  srv = await start(18092, { DEMO_RESET_ENABLED: 'true', DEMO_PUBLIC_RESET: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat, DEMO_RESET_COOLDOWN_MINUTES: '30' });
   r = await call(18092, 'GET');
   ok('on: status enabled + idle', r.json && r.json.enabled === true && r.json.state === 'idle' && r.json.waitMinutes === 0);
   r = await call(18092, 'POST');
@@ -89,7 +89,7 @@ const same = { Origin: `https://${HOST}` };
   const app2 = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-app-'));
   for (const f of ['server.js', 'help.js', 'trial.js']) fs.copyFileSync(path.join(APP, f), path.join(app2, f));
   fs.mkdirSync(path.join(app2, 'public')); fs.writeFileSync(path.join(app2, 'public', 'site.json'), '{"mode":"hospital"}');
-  srv = await start(18093, { DEMO_RESET_ENABLED: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat }, app2);
+  srv = await start(18093, { DEMO_RESET_ENABLED: 'true', DEMO_PUBLIC_RESET: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat }, app2);
   r = await call(18093, 'POST', same);
   ok('hospital server (site.json): reset not available', r.status === 404 && !fs.existsSync(file), 'status ' + r.status);
   srv.kill();

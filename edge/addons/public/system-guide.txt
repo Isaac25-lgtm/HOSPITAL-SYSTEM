@@ -5,7 +5,7 @@ SIGNING IN AND MOVING AROUND
 - Home shows only the modules (tiles) that role may use. The VIPERS logo or the Home button/icon (top left) always returns to Home.
 - Log out: top right "Hi, <name>" menu > Logout (Lab Entry: user icon > Logout; In-Patient and older screens: user icon top right > Logout; Billing: avatar menu > Logout). To change role, log out and click another card.
 - Every screen has a "?" button (short help for that screen) and Ask Vipers AI. A first-login tour can be replayed from the "?" panel.
-- Shared public demo: nothing is erased automatically. Anyone can press "Reset demo" (next to the DEMO ENVIRONMENT label) to put back the starting demo hospital with its six months of fictional history and remove what was entered since the last reset; the system is unavailable for about 5-10 minutes, and it can be reset again only after 30 minutes. Use made-up names only.
+- Shared public demo: nothing is erased automatically. "Clear my patients" (next to the DEMO ENVIRONMENT label on the hospital screens) removes only the patients registered from the same browser, with their visits, results, appointments and bills; other people's patients and the demo hospital stay. It works while the system is in use. A different phone, computer, browser or private window counts as another person. Use made-up names only.
 
 THE PATIENT JOURNEY (who does what, in order)
 1. Reception - Registration: search first (name or Patient ID, or phone number). If not found: Create New Patient > first name, last name, gender, date of birth (or age), phone (Contact information) > Save. A Patient ID like ABC200025 is created. Then Start OPD visit (message says "Patient updated successfully"; the visit is created). Reception also books appointments and uploads documents.
