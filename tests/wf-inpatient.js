@@ -8,6 +8,9 @@ const api = (page, url) => page.evaluate(u => fetch(u, { headers: { Accept: 'app
 async function openPatient(page, id) {
   await page.goto(`${BASE}/bahmni/adt/#/home`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('text=Ward List', { timeout: 60000 });
+  await page.waitForTimeout(1500);
+  const outs = await page.evaluate(() => [...document.querySelectorAll('.opd-header-wrapper a, .opd-header-wrapper button')].filter(e => e.getBoundingClientRect().width > 0 && /^\s*log\s?out\s*$/i.test(e.textContent)).length);
+  if (!openPatient.said) { openPatient.said = true; ok('In-Patient header shows exactly one Log out', outs === 1, `${outs} visible`); }
   await page.locator('.tab-item a', { hasText: /^\s*All\s*$/ }).first().click();
   const box = page.locator('input[placeholder*="Patient Id"]:visible').first();
   await box.fill(id); await box.press('Enter');

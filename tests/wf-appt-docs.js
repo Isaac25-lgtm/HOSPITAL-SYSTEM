@@ -13,7 +13,10 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     if (!process.env.SKIP_APPT) {
     await page.goto(BASE + '/appointments/#/home/manage/appointments/list/new', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#PatientSearch', { timeout: 30000 });
-    await page.fill('#PatientSearch', LAST);
+    for (let i = 0; i < 4; i++) {   // (the form wipes text typed in the instant it loads)
+      await page.fill('#PatientSearch', LAST); await page.waitForTimeout(600);
+      if ((await page.inputValue('#PatientSearch').catch(() => '')).includes(LAST)) break;
+    }
     await page.locator('[role=option]', { hasText: LAST }).first().click({ timeout: 20000 });
     const combos = page.locator('label:has-text("Service") ~ * input#combo-box, input#combo-box');
     // Service is the 2nd combo (Speciality, Service, Provider, Location, Reason)

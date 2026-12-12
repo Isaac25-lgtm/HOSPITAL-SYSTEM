@@ -42,7 +42,12 @@ const twelve = hhmm => { const [h, m] = hhmm.split(':').map(Number); return { t:
     await page.goto('about:blank');
     await page.goto(BASE + '/appointments/#/home/manage/appointments/list/new', { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#PatientSearch', { timeout: 30000 });
-    await page.fill('#PatientSearch', LAST);
+    // the form rebuilds itself just after it appears, and text typed in that instant is wiped: look and retype, as a person would
+    for (let i = 0; i < 4; i++) {
+      await page.fill('#PatientSearch', LAST); await page.waitForTimeout(600);
+      if ((await page.inputValue('#PatientSearch').catch(() => '')).includes(LAST)) break;
+      note('the patient box was wiped while the form loaded: typed again');
+    }
     await page.locator('[role=option]', { hasText: LAST }).first().click({ timeout: 20000 });
     const svc = page.locator('input#combo-box').nth(1); await svc.click(); await svc.fill('General Medicine OPD');
     await page.locator('[role=option]', { hasText: SERVICE }).first().click();

@@ -1503,6 +1503,12 @@
     }
     btn.classList.toggle('vp-hdr-logout-old', !!old);   // floats beside the icon (both float right)
     if (u.nextSibling !== btn) u.parentNode.insertBefore(btn, u.nextSibling);
+    // In-Patient also shows a plain "Logout" link beside the Home button: one clear Log out is enough (the copy in the
+    // user icon's menu, at the right end, stays)
+    if (old) Array.prototype.forEach.call(document.querySelectorAll('.opd-header-wrapper ul > li > a'), function (a) {
+      var r = a.getBoundingClientRect();
+      if (r.width > 0 && r.left < innerWidth / 2 && /^\s*log\s?out\s*$/i.test(a.textContent)) a.parentNode.style.display = 'none';
+    });
   }
   // Older-style screens (Appointments, the Clinical patient search) have a header with only a Home arrow and no way to
   // log out. Where that header's right end is empty and no Log out is visible, add a small Log out button there.

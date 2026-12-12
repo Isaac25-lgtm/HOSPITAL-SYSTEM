@@ -14,7 +14,7 @@ const EXTRA = [
   '/bahmni/admin/#/dashboard', '/bahmni/reports/#/dashboard', '/bahmni/home/index.html#/dashboard'].filter(Boolean);
 // only modules the role has a tile for: the others refuse it (tested in wf-access-limits.js), which is not a loading fault
 const offered = tiles => u => { const m = /\/(appointments|adt|admin|reports|clinical)\b/.exec(u); return !m || tiles.some(t => t.includes('/' + m[1])); };
-const BILLING_PAGES = ['/admin/dashboard', '/admin/customers', '/admin/items', '/admin/invoices', '/admin/payments', '/admin/expenses', '/admin/reports/sales', '/admin/settings/account-settings'];
+const BILLING_PAGES = ['/admin/dashboard', '/admin/customers', '/admin/items', '/admin/invoices', '/admin/payments', '/admin/reports/sales', '/admin/settings/account-settings'];
 
 const SPIN = '#overlay, .loader, .spinner, .cds--loading, .bx--loading, .cds--loading-overlay, .bx--loading-overlay, .animate-spin';
 const spinning = page => page.evaluate(sel => {
