@@ -5,6 +5,7 @@
 #    so a paper bill can be matched to the right patient even when two patients share a name;
 #  - a cashier records money but does not erase it: deleting payments, invoices or estimates is for the owner.
 #    (Crater's Front Desk role may delete payments, which leaves no trace of money received.)
+#  - a document's link opens that document and no other (see below).
 [ "$(uname -s)" = Linux ] || exit 1
 set -uo pipefail
 source /opt/vipers/secrets/vipers.env
@@ -19,8 +20,16 @@ if [ "$n" != 0 ] || [ "$d" != 0 ]; then
   docker exec bahmni-lite-crater-php-1 php /var/www/artisan cache:clear > /dev/null 2>&1
   echo "billing rules applied (papers: $n setting(s), cashier: $d delete right(s) removed)"
 fi
+# Every invoice and receipt has a secret link; two links may differ only in capital letters. Crater's columns compare without
+# regard to case, so such a link opened ANOTHER patient's invoice or receipt (43 receipts and 25 invoices on 12 Dec 2026).
+CI="select concat(table_name,' ',column_type) from information_schema.columns where table_schema='crater' and column_name='unique_hash' and collation_name not like '%\_bin'"
+while read -r tb ty; do
+  [[ "$tb" =~ ^[a-z_]+$ && "$ty" =~ ^varchar\([0-9]+\)$ ]] || continue
+  M "alter table $tb modify unique_hash $ty character set utf8mb4 collate utf8mb4_bin null" > /dev/null && echo "document links of $tb: capital letters now count"
+done < <(M "$CI")
 # one price covers the random and the fasting test; the stock list named only the random one, so fasting tests were billed wrongly
 if [ "$(M "select count(*) from items where name='Blood Sugar (RBS)'")" = 1 ] && [ "$(M "select count(*) from items where name='Blood Sugar (RBS/FBS)'")" = 0 ]; then
   M "update items set name='Blood Sugar (RBS/FBS)', description='Random or fasting blood sugar' where name='Blood Sugar (RBS)'"; echo "price list: Blood Sugar (RBS/FBS)"
 fi
+[ "$(M "select count(*) from ($CI) x")" = 0 ] || { echo "billing rules: document links are NOT safe"; exit 1; }
 [ "$(M "select (select count(*) from company_settings where \`option\` in ($KEYS) and value='$PAPER') >= 2 and (select count(*) from ($DEL) x) = 0")" = 1 ] || { echo "billing rules: NOT in place"; exit 1; }

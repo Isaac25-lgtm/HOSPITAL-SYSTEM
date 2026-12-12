@@ -49,6 +49,10 @@ Fixed on the server, so every browser is covered:
   payment and the receipt PDF. `journey-multi.sh` runs the reconciliation for each of its patients.
 - Invoice and receipt PDFs no longer start with 203 stray bytes (a Crater fault; strict readers refused saved files).
 
+- **Wrong patient's receipt (Crater fault, fixed 12 Dec evening):** document links that differ only in capital letters opened the
+  first match, which could be another patient's. `crater-policy.sh` makes those columns case-sensitive;
+  `billing-links-check.sh` checks every link.
+
 Left as Crater has it, for the owner to decide: a payment may be recorded without an invoice (a deposit), and a cashier may
 still edit a payment. Nearly all payments of the synthetic history carry no payment mode, so their receipts show "-".
 
@@ -91,6 +95,17 @@ screen sweeps' 58 screens and the money tests passed. What it still reported:
 
 Run `run-all.sh` with `EMPTY_PATIENT=<uuid of a patient whose last visit has no medicines>`.
 
+## 4a. Clearing on the shared demo (owner's request, 12 Dec)
+
+Visitors no longer reset the demo for everyone. Each browser carries a random ticket (cookie `vp_visitor`); the two requests
+that create a patient (FHIR `Patient` and `patientprofile`) pass through `registerPatient` in `server.js`, which notes the patient
+for that ticket. "Clear my patients" sends only the ticket; `scripts/visitor-clear.sh` on the host (started by
+`vipers-clear.path`) removes those patients with everything attached, in seconds, while the system stays up. It refuses any
+patient registered before the last full reset. Entries made on other patients are not removed.
+Proof: `visitor-clear-check.sh` (two visitors, every database and total compared), `unit-visitor.js`.
+
+The full reset is the owner's: `.\vipers.ps1 reset-demo` (everyone's entries go; about 5 minutes offline).
+
 ## 5. How to work
 
 - **Nothing is installed, cloned or built on the owner's PC.** It only sends commands; everything runs on the VM.
@@ -132,6 +147,4 @@ servers. If the repository becomes private, the server needs a read-only deploy 
   tests ran, and appeared once in a Claude session on 12 Dec. They are not in this repository.
 - The public repository shows the owner's email and a billing account number (`CLEANUP.md`, `CLOUD_COSTS.md`, commit
   authors). Simplest fix: make the repository private. The owner said "later".
-- Press "Reset demo" once when no one is using the demo: `reset-demo.sh` now also puts the billing rules back, and that step has
-  not been run for real. It also clears the fictional test patients.
 - A restore test on a separate clean server costs a little money and needs approval (part of the parked phase).

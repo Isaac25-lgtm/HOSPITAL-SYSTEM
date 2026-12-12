@@ -98,9 +98,9 @@ const dump = (page, re) => page.evaluate(src => {
     ok('Payment stored: paid in Cash', !!paid.payment_method && paid.payment_method.name === 'Cash', paid.payment_method ? paid.payment_method.name : 'no mode stored');
     await page.waitForTimeout(3000);
     const pdf = await page.$eval('iframe', f => f.src).catch(() => '');
-    let pdfOk = false;
-    if (pdf) { const r = await page.request.get(pdf); const b = await r.body(), t = pdfText(b); pdfOk = r.ok() && b.subarray(0, 5).toString() === '%PDF-' && [LAST, paid.payment_number, 'Cash', (paid.amount / 100).toLocaleString('en')].every(x => t.includes(x)); }
-    ok('Generate/view payment receipt (PDF)', pdfOk, pdf ? pdf.replace(BILL, '').slice(0, 60) : 'no receipt iframe');
+    let pdfOk = false, pdfWhy = 'no receipt iframe';
+    if (pdf) { const r = await page.request.get(pdf); const b = await r.body(), t = pdfText(b); const miss = [LAST, paid.payment_number, 'Cash', (paid.amount / 100).toLocaleString('en')].filter(x => !t.includes(x)); pdfWhy = `HTTP ${r.status()}, ${b.length} bytes, starts "${b.subarray(0, 5)}", missing: ${miss.join(', ') || 'nothing'}${miss.length ? '; reads: ' + t.slice(0, 260) : ''}`; pdfOk = r.ok() && b.subarray(0, 5).toString() === '%PDF-' && !miss.length; }
+    ok('Generate/view payment receipt (PDF)', pdfOk, pdfWhy);
     await shot(page, 'wf-bill-5-receipt');
     inv = await getInv(id);
     ok('Invoice status updated after payment', inv.paid_status === 'PAID' && inv.due_amount === 0, `paid_status=${inv.paid_status}; due=${inv.due_amount / 100}`);
