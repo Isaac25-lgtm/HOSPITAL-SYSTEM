@@ -132,14 +132,14 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - `install-offline.sh` (in the package as `install.sh`) installs everything with one command; guide: [OFFLINE-INSTALL.md](OFFLINE-INSTALL.md).
 - `lan.sh`: names, numbers and this server's own certificate authority. `staff.sh` (`vipers-staff`): staff accounts, because the web
   can not change accounts. `backup-copy.sh` / `restore-copy.sh`: encrypted second copy and bringing it back.
-- **Run on a clean Ubuntu 24.04 server without internet on 22 Dec 2026** (temporary VM `vipers-offline-test`, network rules
-  `vipers-offline-test-*`; delete all of them when done). First installation: about 25 minutes, no questions.
+- **Run on a clean Ubuntu 24.04 server without internet on 22 Dec 2026** (temporary VM `vipers-offline-test` and its network
+  rules, deleted afterwards).
 - Faults that only the real run showed, all corrected: the scheduled-jobs step needed a removed file; the reason for a stop was not
   on the screen; Caddy's own redirect hid the `/setup` page; `nfs-common` opened port 111; the guard created the public demo accounts
   for a minute during installation; help, guide and About spoke of cards and "no password"; staff were greeted as "Staff"; some
   screens asked an internet site for a font; nothing on the screen told anyone that the second backup had failed; the sign-in failed
   without a reason while the system was starting.
-- Power cut: works again by itself in 5 to 6 minutes, with a notice on the page meanwhile.
+- Power cut (server switched off hard): everything including Billing works again by itself in 6 minutes, with a notice on the page meanwhile.
 - `install.sh --update` brings a newer package to a hospital in use: records saved first, everything checked, old version put back on
   failure. It refuses a package with other Bahmni releases (that needs a planned upgrade).
 - Suites against a hospital server, from another machine on its network:
@@ -149,7 +149,9 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - Rare error 500 at sign-in: cause found (a sign-out in the same instant wipes a temporary permission OpenMRS needs). The edge asks
   the sign-in page's two questions once more; `wf-session-race.js` proves it (22 to 39 errors in 720 before, none after). Other
   questions asked in the very instant of a sign-out can still get that error.
-- **Clean installation:** 13 and 17 minutes, no stops, no demo accounts, no internet; the second with the final package `bc0bcea2662e`.
+- **Final round with the package `d3fd4443fc91`** (`/opt/vipers/offline` on the demo server), in one go: clean installation 13 minutes,
+  16 suites (186 checks) passed, lost hospital brought back in 8 minutes, update in 1 minute, the same 186 checks passed again.
+  Any change to these scripts needs that whole round again: on 22 Dec three faults showed only when it was repeated.
 - **A lost hospital brought back** on the clean server from its encrypted copy: 7 to 9 minutes, all figures as before, staff sign in
   with their own passwords. The first try showed two faults that the figures did not: reports answered 500 (the records carry the
   reports account's password of the old server) and stored documents 502 (the documents service kept OpenMRS's old internal address).
