@@ -20,6 +20,8 @@ const letters = n => [...String(n)].map(d => 'abcdefghij'[d]).join('');
     await page.waitForSelector('#first-name');
     await page.fill('#first-name', first);
     await page.fill('#last-name', last);
+    // (the box for the number's prefix also says "Select" until its list has arrived: the gender box is the one after it)
+    await page.waitForFunction(() => { const t = document.querySelector('button[id$="-toggle-button"]'); return t && !/Select/.test(t.innerText); }, null, { timeout: 45000 });
     await page.locator('button[id$="-toggle-button"]', { hasText: 'Select' }).first().click();
     await page.locator('[role=option]', { hasText: 'Female' }).first().click();
     await page.fill('#age-years', '28');
