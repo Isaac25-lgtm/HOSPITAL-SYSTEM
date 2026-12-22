@@ -16,7 +16,9 @@ BASE="https://${HOSTS%%,*}"
 # on this command line, where anyone who can list processes could read them.
 export BASE GATE_CODE
 OUTF=$(mktemp); trap 'rm -f "$OUTF"' EXIT
-docker run --rm --ipc=host -v /opt/vipers/tests:/t -w /t \
+# HOSTMAP=name=number,... : a hospital's names, known only on its own network
+HM=$(printf '%s\n' "${@:2}" | sed -n 's/^HOSTMAP=//p' | tr ',' '\n' | sed -n 's/^\([a-z0-9.-]*\)=\([0-9.]*\)$/--add-host \1:\2/p')
+docker run --rm --ipc=host $HM -v /opt/vipers/tests:/t -w /t \
   -e BASE -e GATE_CODE \
   $(for kv in "${@:2}"; do echo "-e $kv"; done) \
   $PW_IMAGE node "$1" 2>&1 | tee "$OUTF"

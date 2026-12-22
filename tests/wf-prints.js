@@ -5,6 +5,8 @@
 const { browser, login, shot, BASE } = require('./lib');
 let failed = 0;
 const ok = (step, pass, note = '') => { if (!pass) failed++; console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
+// on a hospital's own server the papers carry its name (HOSPITAL, with _ for spaces)
+const NAME = (process.env.HOSPITAL || 'VIPERS HOSPITAL').replace(/_/g, ' ');
 const FOREIGN = /Bahmni Hospital|Ganiyari|Bilaspur|Tehsil|\(Registered\)/i;
 (async () => {
   const { PATIENT, EMPTY } = process.env;
@@ -45,7 +47,7 @@ const FOREIGN = /Bahmni Hospital|Ganiyari|Bilaspur|Tehsil|\(Registered\)/i;
     }
     const missing = want.filter(d => !text.toLowerCase().includes(d.n.toLowerCase()) || (d.dose && !text.includes(`${d.dose} `))).map(d => d.n);
     ok('Prescription: every medicine ordered in this visit is on the paper', want.length > 0 && !missing.length, want.length ? `ordered: ${want.map(d => d.n + ' x ' + d.dose).join(', ')}; missing: ${missing.join(', ') || 'none'}` : 'the visit has no stored drug order: choose another PATIENT');
-    ok('Prescription: headed VIPERS HOSPITAL, nothing from another hospital', /VIPERS HOSPITAL/.test(text) && !FOREIGN.test(text), text.slice(0, 60));
+    ok(`Prescription: headed ${NAME}, nothing from another hospital`, text.toLowerCase().includes(NAME.toLowerCase()) && !FOREIGN.test(text), text.slice(0, 60));
     const rx = await render('PRESCRIPTION_V1', { patientUUID: PATIENT, visitUuid: visit });
     const badRx = await pictures(rx.j.html || '');
     ok('Prescription: every picture loads', rx.status === 200 && !badRx.length, badRx.join(', ') || 'all load');
@@ -54,7 +56,7 @@ const FOREIGN = /Bahmni Hospital|Ganiyari|Bilaspur|Tehsil|\(Registered\)/i;
     const card = await render('REG_CARD_V1', { patientUuid: PATIENT });
     const ct = await page.evaluate(h => new DOMParser().parseFromString(h, 'text/html').body.innerText.replace(/\s+/g, ' '), card.j.html || '');
     ok('Registration card: prints this patient', card.status === 200 && ct.includes(person.identifiers[0].identifier), `HTTP ${card.status}; ${ct.slice(0, 90)}`);
-    ok('Registration card: VIPERS HOSPITAL, nothing from another hospital', /VIPERS HOSPITAL/.test(ct) && !FOREIGN.test(ct), (FOREIGN.exec(ct) || ['clean'])[0]);
+    ok(`Registration card: ${NAME}, nothing from another hospital`, ct.replace(/&#0?39;|&#x27;|&apos;/g, "'").toLowerCase().includes(NAME.toLowerCase()) && !FOREIGN.test(ct), (FOREIGN.exec(ct) || ['clean'])[0]);
     const badCard = await pictures(card.j.html || '');
     ok('Registration card: every picture loads', !badCard.length, badCard.join(', ') || 'all load');
 

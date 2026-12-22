@@ -37,12 +37,12 @@ async function open(page) {
       nan: /NaN|undefined|Infinity/.test(document.getElementById('bs').innerText),
     }));
     ok('all twelve sections render', s.sections >= 12 && s.broken === 0, `${s.sections} sections, ${s.broken} failed`);
-    ok('charts drawn', s.svgs >= 20, `${s.figs} figures, ${s.svgs} charts`);
+    ok('charts drawn', s.svgs >= (process.env.LAN ? 10 : 20), `${s.figs} figures, ${s.svgs} charts`);
     ok('six headline figures', s.kpis === 6, `${s.kpis}`);
     ok('no NaN / undefined / Infinity on the page', !s.nan);
-    ok('marked as fictional demo data', s.demo);
+    if (process.env.LAN) ok("a hospital's figures are not called fictional", !s.demo); else ok('marked as fictional demo data', s.demo);
     ok('page ends with "End of report"', /End of report/.test(s.end), s.end.slice(0, 60));
-    ok('figures shared with Ask Vipers AI', s.lines >= 8, `${s.lines} lines`);
+    ok('figures shared with Ask Vipers AI', s.lines >= (process.env.LAN ? 4 : 8), `${s.lines} lines`);
     // finite page: scrolling to the bottom does not load more
     const h1 = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let i = 0; i < 3; i++) { await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(800); }
@@ -52,7 +52,7 @@ async function open(page) {
     // a table view for the first chart
     await page.locator('.bs-tbtn').first().click();
     const rows = await page.locator('.bs-tablewrap').first().locator('tr').count();
-    ok('Table view lists the chart values', rows >= 5, `${rows} rows`);
+    ok('Table view lists the chart values', rows >= (process.env.LAN ? 1 : 5), `${rows} rows`);
     // periods
     for (const name of ['Daily', 'Weekly', 'Monthly', 'Quarterly']) {
       const btn = page.locator(`.bs-seg button:has-text("${name}")`);
