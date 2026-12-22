@@ -149,7 +149,7 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - Rare error 500 at sign-in: cause found (a sign-out in the same instant wipes a temporary permission OpenMRS needs). The edge asks
   the sign-in page's two questions once more; `wf-session-race.js` proves it (22 to 39 errors in 720 before, none after). Other
   questions asked in the very instant of a sign-out can still get that error.
-- **Clean installation:** 13 minutes, no stops, no demo accounts, no internet.
+- **Clean installation:** 13 and 17 minutes, no stops, no demo accounts, no internet; the second with the final package `bc0bcea2662e`.
 - **A lost hospital brought back** on the clean server from its encrypted copy: 7 to 9 minutes, all figures as before, staff sign in
   with their own passwords. The first try showed two faults that the figures did not: reports answered 500 (the records carry the
   reports account's password of the old server) and stored documents 502 (the documents service kept OpenMRS's old internal address).
