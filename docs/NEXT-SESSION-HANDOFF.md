@@ -132,11 +132,22 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - `install-offline.sh` (in the package as `install.sh`) installs everything with one command; guide: [OFFLINE-INSTALL.md](OFFLINE-INSTALL.md).
 - `lan.sh`: names, numbers and this server's own certificate authority. `staff.sh` (`vipers-staff`): staff accounts, because the web
   can not change accounts. `backup-copy.sh` / `restore-copy.sh`: encrypted second copy and bringing it back.
-- Checked so far: syntax, setup checks, the certificate's limits and the encryption in scratch files. **Not yet run: the installer,
-  `lan.sh`, `staff.sh`, the backup copy and the restore.** They need a clean Ubuntu 24.04 server without internet (4 cores, 16 GB);
-  do not try them on the demo server.
-- Test plan: install; staff account signs in and records a visit and a bill; second copy; power off and on; install a second time
-  and restore the copy there; compare patients, documents and balances; `lan.sh set` with another number.
+- **Run on a clean Ubuntu 24.04 server without internet on 22 Dec 2026** (temporary VM `vipers-offline-test`, network rules
+  `vipers-offline-test-*`; delete all of them when done). First installation: about 25 minutes, no questions.
+- Faults that only the real run showed, all corrected: the scheduled-jobs step needed a removed file; the reason for a stop was not
+  on the screen; Caddy's own redirect hid the `/setup` page; `nfs-common` opened port 111; the guard created the public demo accounts
+  for a minute during installation; help, guide and About spoke of cards and "no password"; staff were greeted as "Staff"; some
+  screens asked an internet site for a font; nothing on the screen told anyone that the second backup had failed; the sign-in failed
+  without a reason while the system was starting.
+- Power cut: works again by itself in 5 to 6 minutes, with a notice on the page meanwhile.
+- `install.sh --update` brings a newer package to a hospital in use: records saved first, everything checked, old version put back on
+  failure. It refuses a package with other Bahmni releases (that needs a planned upgrade).
+- Suites against a hospital server, from another machine on its network:
+  `run-test.sh X.js LAN=1 IP=<number> HOSTMAP=vipers.local=<number>,vipers-billing.local=<number> BASE=https://vipers.local
+  BILLING=https://vipers-billing.local HOSPITAL=Name_with_underscores STAFF='{"demo.doctor":["user","password"],...}'`.
+  `wf-hospital.js` is the acceptance test of an installation. With `LAN=1` any request to the internet fails the suite (`OUTSIDE`).
+- Rare error 500 at sign-in: cause found (a sign-out in the same instant wipes a temporary permission OpenMRS needs). The edge asks
+  once more; `wf-session-race.js` proves it (39 errors in 720 before, none after).
 
 ## 5. How to work
 
