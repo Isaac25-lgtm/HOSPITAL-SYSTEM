@@ -191,11 +191,11 @@ Disallow: /" 200
 				}
 			}
 		}
-		# "Who is signed in?" is asked once more when OpenMRS answers 500: a sign-out in the same instant wipes a temporary
+		# The two questions of the sign-in page ("who is signed in?" and its settings) are asked once more when OpenMRS answers 500: a sign-out in the same instant wipes a temporary
 		# permission that OpenMRS needs before it looks at any question (its OwaFilter; found 22 Dec 2026)
 		@session {
 			method GET
-			path /openmrs/ws/rest/v1/session
+			path /openmrs/ws/rest/v1/session /openmrs/ws/rest/v1/bahmnicore/sql/globalproperty
 		}
 		handle @session {
 			reverse_proxy https://proxy:443 {
