@@ -170,6 +170,17 @@ assert reset.index('vipers dc restart proxy') > reset.index('vipers dc restart c
 assert reset.index('HARDEN_ONLY=') < reset.index('restore-copy.sh does the rest') and 'services_ok' in (ROOT/'scripts/restore-copy.sh').read_text() and 'services_ok' in (ROOT/'scripts/install-offline.sh').read_text()
 print('PASS | restore uses only the verified inventory: unlisted (corrupt or valid) archives, stray entries and unknown volumes are refused')
 
+# a Billing sync with a useless session is noticed (its real messages, 22 Dec), a healthy or just started one is not
+with tempfile.TemporaryDirectory(prefix='vipers-sync-') as tmp:
+    d = Path(tmp); (d/'bin').mkdir()
+    (d/'bin'/'docker').write_text('#!/bin/bash\ncase "$1" in inspect) echo "$STARTED";; logs) echo "$LINE";; esac\n', newline='\n'); (d/'bin'/'docker').chmod(0o755)
+    def sync(line, started): return bash('export PATH="$1:$PATH" LINE="$3" STARTED="$(date -u -d "$4" +%Y-%m-%dT%H:%M:%S.123456789Z)"; source "$2"; sync_stuck && echo stuck; sync_ok && echo ok; true', d/'bin', ROOT/'scripts/auth-check.sh', line, started).stdout.split()
+    assert sync('Caused by: java.lang.RuntimeException: Unexpected response status 302', '10 minutes ago') == ['stuck']
+    assert sync('WebClientsException: Could not authenticate with OpenMRS', '10 minutes ago') == ['stuck']
+    assert sync('INFO processing feed', '10 minutes ago') == ['ok']
+    assert sync('INFO started', '5 seconds ago') == [], 'a sync started a moment ago has proven nothing yet'
+print('PASS | a stuck Billing sync is noticed; a healthy one is left alone; a just started one does not count as working yet')
+
 # D03: mount sources are files before the first start (also replacing an empty directory Docker made earlier)
 with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     d = Path(tmp); (d/'bin').mkdir(); br = d/'branding'

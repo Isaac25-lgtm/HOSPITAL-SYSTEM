@@ -20,6 +20,7 @@ echo "== $(date '+%F %T') install $(cat "$P/VERSION") for $HOSP" >> $LOG
 exec 3>&1; say() { echo "[$(date +%H:%M)] $*" | tee -a $LOG >&3; }   # (3: the screen, also from inside a step whose output goes to the log)
 CUR=start; trap 'say "STOPPED at step \"$CUR\". The details are at the end of $LOG. Correct it and run the same command again."' ERR
 step() { CUR=$1; [ -f "$ST/$1" ] && return 0; say "$2"; "do_$1" >> $LOG 2>&1; touch "$ST/$1"; }
+touch /run/vipers-busy; trap 'rm -f /run/vipers-busy' EXIT      # (the 2-minute self-repair waits while this runs)
 export DEBIAN_FRONTEND=noninteractive VIPERS_EXPECTED_HOST="$(hostname)"
 K=/root/vipers-hospital-deploy; S=/opt/vipers/scripts; LITE=/opt/vipers/bahmni-docker/bahmni-lite; API=https://127.0.0.1:8443/openmrs/ws/rest/v1
 
@@ -87,8 +88,8 @@ do_check() {   # as a computer in the hospital sees it: by name and by number, w
   [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://$IP/setup/)" = 200 ] || { echo "no setup page"; return 1; }
   # the records answer behind the pages: the owner's account signs in
   ( source /opt/vipers/secrets/vipers.env; curl -sk -m 30 -K <(printf 'user = "superman:%s"\n' "$OPENMRS_OWNER_PASSWORD") $API/session | jq -e '.authenticated == true' > /dev/null ) || { echo "the owner's account does not sign in"; return 1; }
-  # stored documents and reports work too (each goes to OpenMRS on its own)
-  ( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 12); do W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
+  # stored documents, reports and the Billing sync work too (each goes to OpenMRS on its own)
+  ( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 18); do vipers settle; W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
   # nothing but the web is reachable from the network
   u=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | grep -vxE '22|53|80|443|9443' || true); [ -z "$u" ] || { echo "open to the network and should not be: $u"; return 1; }
   [ -z "$(vipers dc ps -a --format '{{.Service}} {{.State}}' | awk '$2!="running"')" ]

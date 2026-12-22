@@ -23,7 +23,11 @@ case "${1:-ps}" in
              read -r h p <<< "$l"; a=$(t "$h") || continue
              for s in $p; do b=$(t "$s") || continue; if [ "$b" -gt "$a" ]; then echo "$h: starts again to find $s"; docker restart "bahmni-lite-$h-1" > /dev/null
                [ "$h" != proxy ] || for i in $(seq 1 30); do curl -sk -m 3 -o /dev/null https://127.0.0.1:8443/ && break; sleep 1; done; break; fi; done
-           done ;;
+           done
+           # The Billing sync that signed in while OpenMRS was starting keeps a useless session for ever: new patients never reach
+           # Billing (22 Dec). Start it again; it then fetches everything it missed.
+           source /opt/vipers/scripts/auth-check.sh; type sync_stuck > /dev/null 2>&1 || exit 0
+           if sync_stuck && curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "Billing sync: signs in again"; docker restart bahmni-lite-crater-atomfeed-1 > /dev/null; fi ;;
   ps)      "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}' ;;
   logs)    shift; "${DC[@]}" logs --tail=200 -f "$@" ;;
   pull)    "${DC[@]}" pull ;;

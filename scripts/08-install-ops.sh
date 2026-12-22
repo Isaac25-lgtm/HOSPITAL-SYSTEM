@@ -42,10 +42,27 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+cat > /etc/systemd/system/vipers-settle.service <<'EOF2'
+[Unit]
+Description=VIPERS HOSPITAL: services find each other again after one was restarted
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/vipers/scripts/settle.sh
+EOF2
+cat > /etc/systemd/system/vipers-settle.timer <<'EOF2'
+[Unit]
+Description=Run VIPERS settle every 2 minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+[Install]
+WantedBy=timers.target
+EOF2
 # docker must start on boot; containers use restart policies
 systemctl enable docker >/dev/null
 systemctl daemon-reload
-systemctl enable --now vipers-guard.timer
+systemctl enable --now vipers-guard.timer vipers-settle.timer
 # Nightly backup from the server's profile (/opt/vipers/profile), never from which files happen to exist: only the shared
 # public demo ("public-demo", set by 12-daily-wipe.sh) keeps no backups of visitors' data; every other server - and every
 # production (hospital) server - takes them. The result is verified.

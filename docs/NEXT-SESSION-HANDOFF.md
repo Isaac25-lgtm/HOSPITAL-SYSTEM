@@ -157,7 +157,10 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - **`vipers settle`:** the main proxy, the documents service and Billing's web server keep the internal addresses their partners had
   first; Docker may give a restarted service another one, and they then ask the wrong service (22 Dec: Billing answered for a stored
   document). `settle` restarts those whose partner started later, the proxy last. **Run it after anything that restarts services.**
-  Restore, installer, both updaters, `lan.sh` and the 15-minute guard do.
+  Restore, installer, both updaters, `lan.sh` and a timer every 2 minutes (`vipers-settle.timer`, `settle.sh`) do.
+- **Billing sync stuck for ever** (found by the last clean installation, 22 Dec): the sync service had signed in while OpenMRS was still
+  starting and kept that useless session, so no new patient reached Billing until it was restarted. It depends on seconds, so it can
+  also follow a power cut. `settle` notices and restarts it; it then fetches everything it missed. `sync_ok` is part of `services_ok`.
 - **Update of a hospital in use:** 1 to 2 minutes, records the same. **A package that does not work** (planted fault in the web
   server's settings): refused after 5 minutes, old version back 1 minute later, records the same.
 - After a restore from a copy made before 22 Dec the first `--update` asks for the hospital's name and address once.
