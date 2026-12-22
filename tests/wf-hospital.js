@@ -22,12 +22,14 @@ console.log('EXPECT_ERRORS refused sign-ins are part of this test');
       await page.fill('#username', S[role][0], { timeout: 60000 }); await page.fill('#password', S[role][1]); await page.click('button[type=submit], button:has-text("Login")');
       await page.waitForURL(/bahmni-v2\/home|loginLocation/, { timeout: 60000 }).catch(() => {}); if (/loginLocation/.test(page.url())) { const s = page.locator('select').last(); await s.selectOption({ index: 1 }).catch(() => {}); await page.click('button:has-text("Continue")').catch(() => {}); }
       await page.waitForSelector('a[class*="AppTile_tile"]', { timeout: 60000 }).catch(() => {}); await page.waitForTimeout(2500); const h = await words(), n = await page.locator('a[class*="AppTile_tile"]').count();
-      ok(`${S[role][0]} signs in by name and sees ${n} sections, nothing says demo`, n > 0 && !/DEMO ENVIRONMENT|Clear my patients|fictional/i.test(h) && h.includes(NAME), (/.{0,20}(DEMO ENV|Clear my|fictional).{0,20}/i.exec(h) || [''])[0]);
-      if (role === 'demo.doctor') await shot(page, 'hospital-home');
+      ok(`${S[role][0]} signs in by name and sees ${n} sections, nothing says demo`, n > 0 && !/\bdemo\b|Clear my patients|fictional|made-up/i.test(h) && h.includes(NAME), (/.{0,20}(\bdemo\b|Clear my|fictional|made-up).{0,20}/i.exec(h) || [''])[0]);
+      const w = await page.locator('.vp-welcome p').textContent().catch(() => ''); ok('  greeted by role', /workspace/.test(w) && !/demo/i.test(w), w);
+      if (process.env.BACKUP) { const n = await page.locator('#vp-backup-note').textContent({ timeout: 3000 }).catch(() => ''), want = role === 'demo.admin' && process.env.BACKUP === 'late'; ok(want ? '  the administrator is told that the second backup is late' : '  no backup notice here', !!n === want, n); }
+      if (/doctor|admin/.test(role)) await shot(page, 'hospital-home-' + role);
     }
     await page.goto(H + '/vipers-gate/to-billing', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('input[type=email]', { state: 'attached', timeout: 60000 }); await page.waitForTimeout(3000);
     ok('the way to Billing keeps the hospital names', page.url().startsWith(B), page.url()); const bl = await words(); await shot(page, 'hospital-billing');
-    ok('Billing asks for a password, no cashier card', await page.locator('input[type=email]').isVisible() && !/No password needed|demo|fictional/i.test(bl), (/.{0,30}(No password|demo|fictional).{0,30}/i.exec(bl) || ['clean'])[0]);
+    ok('Billing asks for a password, no cashier card', await page.locator('input[type=email]').isVisible() && !/No password|Enter Billing as|demo|fictional/i.test(bl), (/.{0,30}(No password|Enter Billing as|demo|fictional).{0,30}/i.exec(bl) || ['clean'])[0]);
     ok('no page asked for anything on the internet', outside.size === 0, [...outside].join(', ') || 'none');
   } catch (e) { ok('unexpected error', false, e.message.split('\n')[0]); await shot(page, 'hospital-error').catch(() => {}); }
   await b.close(); console.log(bad ? `RESULT: ${bad} failed` : 'ALL PASSED'); process.exitCode = bad ? 1 : 0;

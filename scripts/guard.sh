@@ -24,6 +24,8 @@ if [ -n "$stopped" ]; then echo "starting stopped services: $stopped"; vipers up
 # running but failing its health check (hung): restart it
 for c in $(docker ps --filter label=com.docker.compose.project=bahmni-lite --filter health=unhealthy --format '{{.Names}}'); do echo "restarting unhealthy container: $c"; docker restart "$c" >/dev/null; done
 
+# a hospital's server while it is being installed: never create the public demo accounts there, not even for a minute
+if [ "$(cat /opt/vipers/profile 2>/dev/null)" = installing ]; then echo "installation in progress: self-heal only"; exit 0; fi
 # production servers keep only the container self-heal as well
 if [ "$(cat /opt/vipers/profile 2>/dev/null)" = production ]; then echo "production server: self-heal only"; exit 0; fi
 # hospital trial servers (tenant-firstboot.sh) keep only the container self-heal: no demo accounts, no DNS switch

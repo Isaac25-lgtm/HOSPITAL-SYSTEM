@@ -601,6 +601,7 @@ a[data-testid$="adt"]                    { --c: #c2410c; --t: #ffeadb; }
 .vp-welcome { width: 100%; max-width: 1080px; margin: 0 auto 18px; color: #fff; position: relative; z-index: 1; }
 .vp-welcome h1 { margin: 0; font: 600 30px/1.2 var(--pm-display); letter-spacing: -.015em; text-shadow: 0 2px 18px rgba(0,0,0,.35); }
 .vp-welcome p { margin: 6px 0 0; font-size: 15px; color: rgba(231,237,245,.82); }
+.vp-backup-note { width: 100%; max-width: 1080px; margin: 0 auto 16px; padding: 12px 16px; border-radius: 12px; background: #fff4d6; border: 1.5px solid #d99a00; color: #4a3300; font-size: 15px; line-height: 1.45; position: relative; z-index: 1; }
 .vp-dash { width: 100%; max-width: 1080px; margin: 0 auto 30px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; position: relative; z-index: 1; }
 .vp-dash .vp-stat { position: relative; overflow: hidden; padding: 16px 18px; border-radius: 18px; color: #fff; text-decoration: none;
   background: linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.05)); border: 1px solid rgba(255,255,255,.22);

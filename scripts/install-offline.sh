@@ -45,6 +45,7 @@ do_debs() {   # only what this Ubuntu does not have; never an older version over
 do_docker() { bash "$W/kit/scripts/01-install-docker.sh"; docker info > /dev/null; }
 do_images() { zstd -dc "$P/images.tar.zst" | docker load; while read -r i; do docker image inspect "$i" > /dev/null; done < "$W/images.txt"; }
 do_files() {
+  [ "$TRAIN" = 1 ] || [ "$(cat /opt/vipers/profile 2>/dev/null)" = production ] || echo installing > /opt/vipers/profile
   hostname > /opt/vipers/server-name; rsync -a --delete "$W/kit/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
   [ -d $LITE ] || { install -d /opt/vipers/bahmni-docker; tar -xzf "$W/bahmni-docker.tar.gz" -C /opt/vipers/bahmni-docker; }
   install -d $S /opt/vipers/edge /opt/vipers/hospital; rsync -a $K/scripts/ $S/; chmod 755 $S/*.sh $S/*.py; rsync -a $K/edge/ /opt/vipers/edge/; mv -f /opt/vipers/edge/Caddyfile /opt/vipers/edge/Caddyfile.online; rsync -a "$W/media/" /opt/vipers/edge/media/

@@ -13,6 +13,10 @@ const env = (k, d) => (process.env[k] === undefined || process.env[k] === '' ? d
 const PORT = +env('PORT', 8080);
 const DATA_DIR = env('DATA_DIR', '/data');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const { hospitalText, FILES: HOSPITAL_FILES } = require('./hospital-text');
+// a hospital's own live server has site.json {mode:"production", hospital}: its name, or '' anywhere else
+function liveHospital() { try { const s = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'site.json'), 'utf8')); return s.mode === 'production' ? String(s.hospital || 'VIPERS HOSPITAL') : ''; } catch { return ''; } }
+const forSite = (rel, text) => { const h = HOSPITAL_FILES[rel] && liveHospital(); return h ? hospitalText(rel, text.replace(/\r/g, ''), h) : text; };
 const GATE_ENABLED = env('GATE_ENABLED', 'true') === 'true';
 const GATE_CODE = env('GATE_CODE', '');
 const GATE_SECRET = env('GATE_SECRET', crypto.randomBytes(32).toString('hex'));
@@ -177,7 +181,7 @@ let guide = { mtime: 0, text: '' };
 function systemGuide() {
   try {
     const f = path.join(PUBLIC_DIR, 'system-guide.txt'), m = fs.statSync(f).mtimeMs;
-    if (m !== guide.mtime) guide = { mtime: m, text: fs.readFileSync(f, 'utf8').slice(0, 8000) };
+    if (m !== guide.mtime) guide = { mtime: m, text: forSite('system-guide.txt', fs.readFileSync(f, 'utf8')).slice(0, 8000) };
   } catch { /* no guide: answer from screen help only */ }
   return guide.text;
 }
@@ -186,7 +190,7 @@ function systemGuide() {
 const UI_WORDS = 'add all and back cancel clear close confirm continue create delete details done edit enter filter find first from go help home last list load more new next no ok open or out page previous print refresh remove reset save search select send show sign start stop submit the to today update upload view yes'.split(' ');
 let vocab = { key: '', words: new Set() };
 function vocabulary() {
-  let help = ''; try { help = fs.readFileSync(path.join(PUBLIC_DIR, 'help.json'), 'utf8'); } catch {}
+  let help = ''; try { help = forSite('help.json', fs.readFileSync(path.join(PUBLIC_DIR, 'help.json'), 'utf8')); } catch {}
   const text = systemGuide() + ' ' + help, key = text.length + ':' + guide.mtime;
   if (key !== vocab.key) vocab = { key, words: new Set([...UI_WORDS, ...(text.toLowerCase().match(/[a-z]+/g) || [])]) };
   return vocab.words;
@@ -606,16 +610,28 @@ function serveStatic(req, res, rel) {
     // texts are re-checked on every page load, so a fix reaches every open browser at its next load (with a stale
     // copy allowed, people saw yesterday's screens after an update); pictures may be reused for 5 minutes, then for a
     // day while being re-checked in the background
-    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+    const live = !!HOSPITAL_FILES[rel] && !!liveHospital();
+    const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}${live ? '-h' : ''}"`;
     const code = /\.(?:js|css|json|txt|html)$/.test(p);
     const headers = { 'Content-Type': (TYPES[path.extname(p)] || 'application/octet-stream') + '; charset=utf-8',
       'Cache-Control': code ? 'no-cache' : 'public, max-age=300, stale-while-revalidate=86400', ETag: etag };
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); return res.end(); }
     fs.readFile(p, (err, data) => {
       if (err) return send(res, 404, 'not found', 'text/plain');
-      res.writeHead(200, headers); res.end(data);
+      res.writeHead(200, headers); res.end(live ? forSite(rel, data.toString('utf8')) : data);
     });
   });
+}
+
+// ---------- is there a fresh second backup? ----------
+// Shown to the administrator on Home of a hospital's live server (backup-copy.sh writes the file every night). Only the state
+// and the time are given out, nothing about places or names.
+function backupStatus(res) {
+  if (!liveHospital()) return send(res, 200, { state: 'off' });
+  let j = null; try { j = JSON.parse(fs.readFileSync(path.join(STATUS_DIR, 'backup-copy.json'), 'utf8')); } catch { /* none yet */ }
+  if (!j) return send(res, 200, { state: 'none' });
+  const last = Date.parse(j.lastGood), hours = isNaN(last) ? null : Math.floor((Date.now() - last) / 3600e3);
+  return send(res, 200, { state: j.state === 'ok' && hours !== null && hours < 36 ? 'ok' : 'late', hours, unplugged: /not connected/.test(String(j.why || '')) });
 }
 
 process.on('unhandledRejection', e => log('unhandled rejection:', e && e.message));
@@ -640,6 +656,7 @@ http.createServer(async (req, res) => {
       return res.end();
     }
     if (p === '/vipers-gate/demo-reset') return await demoReset(req, res);
+    if (p === '/vipers-gate/backup-status') return backupStatus(res);
     if (p === '/vipers-gate/my-data') return await myData(req, res);
     if (req.method === 'POST' && /^\/openmrs\/ws\/rest\/v1\/(bahmnicore\/)?patientprofile\/?$|^\/openmrs\/ws\/fhir2\/R4\/Patient\/?$/.test(p)) return await registerPatient(req, res);
     if (p === '/vipers-gate/fhir') return await fhirGate(req, res);

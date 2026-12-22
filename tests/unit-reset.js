@@ -87,7 +87,7 @@ const same = { Origin: `https://${HOST}` };
 
   // a hospital's own trial server (site.json present) never offers the shared-demo reset
   const app2 = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-app-'));
-  for (const f of ['server.js', 'help.js', 'trial.js']) fs.copyFileSync(path.join(APP, f), path.join(app2, f));
+  for (const f of ['server.js', 'help.js', 'trial.js', 'hospital-text.js']) fs.copyFileSync(path.join(APP, f), path.join(app2, f));
   fs.mkdirSync(path.join(app2, 'public')); fs.writeFileSync(path.join(app2, 'public', 'site.json'), '{"mode":"hospital"}');
   srv = await start(18093, { DEMO_RESET_ENABLED: 'true', DEMO_PUBLIC_RESET: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat }, app2);
   r = await call(18093, 'POST', same);

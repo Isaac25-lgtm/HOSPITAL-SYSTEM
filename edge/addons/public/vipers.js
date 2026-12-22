@@ -672,7 +672,7 @@
   function build() {
     root = el('div', { id: 'vipers-root' });
 
-    var badge = el('div', { class: 'vp-badge', title: 'Use fictional patient information only.' }, [
+    var badge = el('div', { class: 'vp-badge', style: SITE === null ? 'visibility:hidden' : '', title: 'Use fictional patient information only.' }, [
       el('span', { class: 'vp-badge-tag', text: 'DEMO ENVIRONMENT' }),
       el('span', { class: 'vp-badge-note', text: 'Use fictional patient information only' }),
       el('a', { href: '/vipers-assets/about.html', target: '_blank', rel: 'noopener', class: 'vp-badge-about', text: 'About' })
@@ -851,7 +851,7 @@
       card.innerHTML = '';
       card.appendChild(el('p', { class: 'vp-step', text: 'Step ' + (i + 1) + ' of ' + TOUR.length }));
       card.appendChild(el('h2', { text: TOUR[i].t }));
-      card.appendChild(el('p', { text: TOUR[i].b }));
+      card.appendChild(el('p', { text: liveSite() ? TOUR[i].b.replace(/ This is a demo, .*$/, '') : TOUR[i].b }));
       var actions = el('div', { class: 'vp-tour-actions' }, [
         el('label', { class: 'vp-check' }, [el('input', { type: 'checkbox', id: 'vp-noshow', checked: '' }), " Don't show again"]),
         el('span', { class: 'vp-grow' }),
@@ -969,13 +969,20 @@
   var ROLE_BY_USER = { 'demo.reception': 'Receptionist', 'demo.doctor': 'Doctor', 'demo.lab': 'Laboratory technician', 'demo.cashier': 'Cashier', 'demo.admin': 'Demo administrator', 'demo.nurse': 'Ward nurse' };
   // Biostatistics is for roles with this privilege (the server checks it again for the data itself)
   var STATS_PRIVILEGE = 'app:vipers-biostatistics', statsAllowed = false;
+  // staff of a hospital have usernames of their own: their role says who they are
+  var ROLE_BY_ROLE = [['VIPERS Demo Admin', 'Demo administrator'], ['VIPERS Doctor', 'Doctor'], ['VIPERS Ward Nurse', 'Ward nurse'], ['VIPERS Lab Technician', 'Laboratory technician'], ['VIPERS Receptionist', 'Receptionist'], ['VIPERS Cashier', 'Cashier']];
+  function roleOf(u) {
+    var names = (u.roles || []).map(function (r) { return r.name; }), hit = ROLE_BY_ROLE.filter(function (x) { return names.indexOf(x[0]) >= 0; })[0];
+    return ROLE_BY_USER[u.username] || (hit ? hit[1] : 'Staff');
+  }
+  function roleShown() { return liveSite() ? role.replace('Demo administrator', 'Administrator') : role; }
   function loadRole() {
     if (BILLING) return;
     fetch('/openmrs/ws/rest/v1/session?v=custom:(authenticated,user:(username,privileges:(name),roles:(name)))', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (s) {
         var u = s && s.user;
-        if (u && u.username) role = ROLE_BY_USER[u.username] || 'Staff';
+        if (u && u.username) role = roleOf(u);
         statsAllowed = !!u && ((u.privileges || []).some(function (p) { return p.name === STATS_PRIVILEGE; }) || (u.roles || []).some(function (r) { return r.name === 'System Developer'; }));
       })
       .catch(function () {});
@@ -1232,6 +1239,16 @@
       }).catch(function () { if (!c.loaded) { c.card.remove(); dashCards = dashCards.filter(function (x) { return x !== c; }); } });
     });
   }
+  // A hospital's live server: the administrator sees on Home when the second backup is missing or late (nobody reads logs)
+  function backupNotice(grid, before) {
+    if (!liveSite() || role !== 'Demo administrator') return;
+    fetch('/vipers-gate/backup-status', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || j.state === 'ok' || j.state === 'off' || document.getElementById('vp-backup-note') || !grid.contains(before)) return;
+      var t = j.state === 'none' ? 'No second backup place is set up. If this server\'s disk fails, all records are lost.'
+        : (j.hours === null ? 'There is no good second backup yet.' : 'The last good second backup is ' + (j.hours < 48 ? j.hours + ' hours' : Math.floor(j.hours / 24) + ' days') + ' old.') + (j.unplugged ? ' The backup disk is not connected.' : '');
+      grid.insertBefore(el('div', { id: 'vp-backup-note', class: 'vp-backup-note', role: 'alert' }, [el('strong', { text: 'Backup needs attention. ' }), document.createTextNode(t + ' Tell the person who looks after the server.')]), before);
+    }).catch(function () {});
+  }
   function homeDashboard() {
     if (BILLING || lastPage !== 'home') return;
     var grid = document.querySelector('[class*="HomePageGrid_container"]');
@@ -1241,7 +1258,7 @@
     dashFor = role;
     var h = new Date().getHours(), hello = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     var when = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    var w = el('div', { class: 'vp-welcome' }, [el('h1', { text: hello }), el('p', { text: (role !== 'Staff' ? role + ' workspace \u00B7 ' : '') + when })]);
+    var w = el('div', { class: 'vp-welcome' }, [el('h1', { text: hello }), el('p', { text: (role !== 'Staff' ? roleShown() + ' workspace \u00B7 ' : '') + when })]);
     var dash = el('div', { class: 'vp-dash', role: 'list', 'aria-label': 'Today at a glance' });
     dashCards = (DASH_BY_ROLE[role] || DASH_BY_ROLE.Staff).map(function (key) {
       var s = STATS[key];
@@ -1253,6 +1270,7 @@
     });
     grid.insertBefore(dash, grid.firstChild);
     grid.insertBefore(w, dash);
+    backupNotice(grid, dash);
     refreshDash();
     if (!dashTimer) {
       dashTimer = setInterval(refreshDash, DASH_REFRESH_MS);
@@ -2115,7 +2133,7 @@
     brandAll();
     fetch('/vipers-assets/site.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
-      .then(function (j) { SITE = j || {}; applySiteMode(); var hb = document.getElementById('vp-hdr-badge'); if (hb) hb.style.visibility = ''; });
+      .then(function (j) { SITE = j || {}; applySiteMode(); var hb = document.getElementById('vp-hdr-badge'); if (hb) hb.style.visibility = ''; var bb = root && root.querySelector('.vp-badge'); if (bb) bb.style.visibility = ''; });
     loadReset();
     fetch('/vipers-assets/help.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
       .then(function (j) { help = j; onRoute(); }).catch(onRoute);
