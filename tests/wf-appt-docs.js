@@ -27,7 +27,7 @@ const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.lo
     const [yyyy, mm, dd] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(new Date(Date.now() + 2 * 86400e3)).split('-');
     const mmddyyyy = `${mm}/${dd}/${yyyy}`;
     const date = page.locator('input[id="Appointment Date"]');
-    await date.click(); await page.keyboard.type(mmddyyyy, { delay: 30 }); await page.keyboard.press('Escape');
+    await date.click(); await page.keyboard.type(/^dd/i.test(await date.getAttribute('placeholder')) ? `${dd}/${mm}/${yyyy}` : mmddyyyy, { delay: 30 }); await page.keyboard.press('Escape');
     const times = page.locator('input#time-selector');
     const ampm = page.locator('select[id^="time-picker-select"]');
     // real keystrokes: text dropped into both boxes within milliseconds lets the form overwrite the end (no person can)

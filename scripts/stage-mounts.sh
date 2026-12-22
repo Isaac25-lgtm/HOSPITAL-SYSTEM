@@ -46,5 +46,11 @@ for f in PaymentsController:Controllers/V1/Admin/Payment InvoicesController:Cont
   # write in place: a bind-mounted file must keep its inode
   cat "$G/$n.tmp" > "$G/$n.php"; rm -f "$G/$n.tmp" "$G/$n.stock"; chmod 644 "$G/$n.php"
 done
+# Appointment form with day-first dates (appointments-dates.py), from the image in use
+V=$( (grep -ohE 'bahmni/appointments:\$\{[A-Z_]+' /opt/vipers/bahmni-docker/bahmni-lite/docker-compose.yml 2>/dev/null || true) | head -1 | sed 's/.*{//')
+W=$B/web-guard; mkdir -p "$W"; fix_type "$W/appointment.js"
+docker run --rm --network none --entrypoint cat "bahmni/appointments:$(tag "${V:-APPOINTMENTS_IMAGE_TAG}" 1.2.0)" /usr/local/apache2/htdocs/appointments/appointment.js > "$W/stock.js" \
+  && python3 "$(dirname "$GUARD")/appointments-dates.py" < "$W/stock.js" > "$W/new.js" && [ -s "$W/new.js" ] || { echo "ABORT: no day-first appointment form"; rm -f "$W/new.js"; exit 1; }
+cmp -s "$W/new.js" "$W/appointment.js" || cat "$W/new.js" > "$W/appointment.js"; rm -f "$W/new.js" "$W/stock.js"; chmod 644 "$W/appointment.js"
 chmod 644 "$TPL" "$CONF"
 echo "mount sources ready: $(basename "$TPL"), $(basename "$CONF"), Crater money guard"

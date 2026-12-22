@@ -46,9 +46,9 @@ precheck() {
 import ast,glob
 for f in glob.glob(\"scripts/*.py\"): ast.parse(open(f,encoding=\"utf-8-sig\").read(),f)" && python -I tests/unit-ops.py && python -I tests/unit-reconcile.py && python -I tests/unit-stats-build.py' > $R/unit.log 2>&1 || { say "python checks failed"; grep -E "FAIL|Error" $R/unit.log | tail -3; return 1; }
   docker run --rm --network none -v "$D":/k:ro vipers/addons:1 sh -c 'cd /k && for f in edge/addons/*.js edge/addons/public/*.js edge/addons/public/stats/*.js tests/*.js; do node --check $f || exit 1; done' >> $R/unit.log 2>&1 || { say "script syntax"; tail -4 $R/unit.log; return 1; }
-  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor; do
+  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor unit-allergy; do
     [ -f "$D/tests/$t.js" ] || continue
-    docker run --rm --network none -v "$D/edge/addons":/app:ro -v "$D/tests":/t:ro vipers/addons:1 node /t/$t.js >> $R/unit.log 2>&1 || { say "$t failed"; grep -E '^FAIL|Error' $R/unit.log | tail -3; return 1; }
+    docker run --rm --network none -v "$D/edge/addons":/app:ro -v "$D/tests":/t:ro -v "$D/edge":/edge:ro vipers/addons:1 node /t/$t.js >> $R/unit.log 2>&1 || { say "$t failed"; grep -E '^FAIL|Error' $R/unit.log | tail -3; return 1; }
   done
   docker run --rm --network none -v "$D":/k:ro vipers/addons:1 sh -c 'cd /k && node tests/unit-stats.js && node tests/unit-appt-guard.js' >> $R/unit.log 2>&1 || { say "screen unit tests failed"; return 1; }
   docker run --rm --network none --env-file $E/edge.env -v "$D/edge/Caddyfile":/etc/caddy/Caddyfile:ro vipers/caddy:1 caddy validate --config /etc/caddy/Caddyfile >> $R/unit.log 2>&1 || { say "web server settings are not valid"; tail -2 $R/unit.log; return 1; }
@@ -82,6 +82,7 @@ apply() {
   [ $bill = 0 ] || { docker restart bahmni-lite-crater-php-1 bahmni-lite-crater-nginx-1 > /dev/null; say "billing restarted with its new guard"; }
   if [ $conf = 1 ]; then (cd "$D/scripts" && bash 07-branding.sh) > $R/branding.log 2>&1 || { say "settings overlay failed"; tail -2 $R/branding.log; return 1; }; docker restart bahmni-lite-template-service-1 > /dev/null; say "settings overlay renewed"; fi
   bash $S/05-demo-accounts.sh > $R/roles.log 2>&1; ! grep -E 'updated: [^2]|created: [^2]|check .*: [^O]' $R/roles.log || { say "roles not applied"; return 1; }
+  [ ! -f $S/clinic-policy.sh ] || bash $S/clinic-policy.sh || { say "clinic settings not applied"; return 1; }
   # the trigger for "Clear my patients"
   [ ! -f $S/visitor-clear.sh ] || bash $S/visitor-clear.sh install > /dev/null || { say "the clearing service could not be set up"; return 1; }
   for i in 1 2 3 4; do bash $S/crater-policy.sh > /dev/null 2>&1 && break; sleep 5; [ $i != 4 ] || { say "billing rules not applied"; return 1; }; done
@@ -121,6 +122,10 @@ SHA=$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$REF" 2>/dev/null
 N=${SHA:0:12}; NEW=$R/new; rm -rf $NEW; mkdir -p $NEW
 curl -sfL -m 300 --retry 3 "https://codeload.github.com/$REPO/tar.gz/$SHA" | tar xz -C $NEW --strip-components=1 || { state "FAILED: the download did not complete. Nothing was changed"; exit 1; }
 find $NEW -type f \( -name '*.sh' -o -name '*.js' -o -name '*.json' -o -name '*.py' -o -name '*.php' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.txt' -o -name '*.yml' -o -name Caddyfile -o -name Dockerfile \) -exec sed -i 's/\r$//' {} +
+# the new version may bring new installation steps: let its own updater do the work
+if [ -z "${VIPERS_UPDATER_FRESH:-}" ] && [ -s $NEW/scripts/update.sh ] && ! cmp -s $NEW/scripts/update.sh $R/running.sh && bash -n $NEW/scripts/update.sh; then
+  install -m 700 $NEW/scripts/update.sh $R/running.sh; exec 9>&-; VIPERS_UPDATER_FRESH=1 exec /bin/bash $R/running.sh run "$SHA"
+fi
 state "checking version $N before touching anything"
 precheck $NEW || { state "REFUSED: version $N did not pass its own checks. Nothing was changed"; exit 1; }
 

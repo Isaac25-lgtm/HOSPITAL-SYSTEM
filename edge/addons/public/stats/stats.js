@@ -574,18 +574,18 @@
     var fr = B.map(function (b, i) { return rate(fv[i], tn[i]); }), hr = B.map(function (b, i) { return rate(hn[i], bn[i]); });
     var lines = [];
     if (cur) {
-      lines.push(compareRate('Temperatures in the fever range (' + String.fromCharCode(8805) + '100.4 ' + String.fromCharCode(176) + 'F, 38 ' + String.fromCharCode(176) + 'C)', v('fever_n', cur), v('temp_n', cur), prev ? v('fever_n', prev) : 0, prev ? v('temp_n', prev) : 0, 'readings'));
+      lines.push(compareRate('Temperatures in the fever range (' + String.fromCharCode(8805) + '38.0 ' + String.fromCharCode(176) + 'C)', v('fever_n', cur), v('temp_n', cur), prev ? v('fever_n', prev) : 0, prev ? v('temp_n', prev) : 0, 'readings'));
       lines.push(compareRate('Blood pressure readings at or above 140/90 mmHg', v('htn_n', cur), v('bp_n', cur), prev ? v('htn_n', prev) : 0, prev ? v('bp_n', prev) : 0, 'readings'));
       var vis = v('visits', cur);
       if (vis) lines.push('Screening coverage: temperature recorded ' + int(v('temp_n', cur)) + ' times and blood pressure ' + int(v('bp_n', cur)) + ' times for ' + plural(vis, 'outpatient visit') + ' ' + inP(cur) + '.');
     }
     return section('vitals', 'Vital signs', 'Fever and raised blood pressure among recorded readings', lines, grid([
-      figure({ title: 'Fever and raised blood pressure per ' + P.one, sub: 'Share of readings: temperature ' + String.fromCharCode(8805) + '100.4 ' + String.fromCharCode(176) + 'F; BP ' + String.fromCharCode(8805) + '140 systolic or ' + String.fromCharCode(8805) + '90 diastolic', wide: true,
+      figure({ title: 'Fever and raised blood pressure per ' + P.one, sub: 'Share of readings: temperature ' + String.fromCharCode(8805) + '38.0 ' + String.fromCharCode(176) + 'C; BP ' + String.fromCharCode(8805) + '140 systolic or ' + String.fromCharCode(8805) + '90 diastolic', wide: true,
         legend: [{ n: 'Fever (of temperature readings)', c: slot(1), kind: 'line' }, { n: 'Raised BP (of BP readings)', c: slot(0), kind: 'line' }],
         draw: lineChart({ series: [{ name: 'Fever', slot: 1, values: fr, note: function (i) { return '(' + int(fv[i]) + '/' + int(tn[i]) + ')'; } }, { name: 'Raised BP', slot: 0, values: hr, note: function (i) { return '(' + int(hn[i]) + '/' + int(bn[i]) + ')'; } }], axis: function (x) { return pct(x, 0); }, fmt: function (x) { return pct(x); }, cap: 1 }),
         table: periodTable([['Temperature readings', function (i) { return int(tn[i]); }], ['Fever', function (i) { return pct(fr[i]); }], ['BP readings', function (i) { return int(bn[i]); }], ['Raised BP', function (i) { return pct(hr[i]); }]]) })
     ]), ['These are shares of readings taken, not of patients: a patient measured twice counts twice. A single raised blood pressure reading is not a diagnosis of hypertension.',
-      'Thresholds: fever at 100.4 ' + String.fromCharCode(176) + 'F (38.0 ' + String.fromCharCode(176) + 'C) or above; raised blood pressure at 140 mmHg systolic or 90 mmHg diastolic or above, measured in the same Vitals entry.']);
+      'Thresholds: fever at 38.0 ' + String.fromCharCode(176) + 'C or above; raised blood pressure at 140 mmHg systolic or 90 mmHg diastolic or above, measured in the same Vitals entry.']);
   }
 
   function wards() {

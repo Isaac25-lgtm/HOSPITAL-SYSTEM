@@ -102,6 +102,11 @@ Disallow: /" 200
 		handle /vipers-ai/* {
 			reverse_proxy vipers-addons:8080
 		}
+		# Lab Entry's background worker is replaced by one that removes its stale copies (see lab-sw.js)
+		handle /lab/service-worker.js {
+			rewrite * /vipers-assets/lab-sw.js
+			reverse_proxy vipers-addons:8080
+		}
 		# the older screens report their script errors to /log, which Bahmni Lite has no service for (it answered 500)
 		@applog {
 			method POST

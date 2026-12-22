@@ -23,12 +23,12 @@ const CASES = {
   malaria: {
     dx: ['Falciparum', 'Falciparum malaria'], lab: ['Malaria', 'Rapid test for malaria'],
     med: ['Artemether', 'Artemether 20 mg + Lumefantrine 120 mg (Tablet)'], medRe: /Artemether/i,
-    dose: '4', freq: 'Twice a day', days: '3', vitals: ['96', '97', '20', '101.3', '118', '76'],
+    dose: '4', freq: 'Twice a day', days: '3', vitals: ['96', '97', '20', '38.5', '118', '76'],
   },
   followup: {
     dx: ['Diastolic hyp', 'Diastolic hypertension'], lab: ['Fasting', 'Fasting blood glucose measurement'],
     med: ['Amlodipine', 'Amlodipine 5 mg (Tablet)'], medRe: /Amlodipine/i,
-    dose: '1', freq: 'Once a day', days: '30', vitals: ['88', '98', '18', '98.4', '152', '96'],
+    dose: '1', freq: 'Once a day', days: '30', vitals: ['88', '98', '18', '36.9', '152', '96'],
   },
 };
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -89,7 +89,7 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // the form's labels are not linked to inputs; fill the six numeric fields in on-screen order
     await page.locator('text=Pulse (beats/min)').waitFor({ timeout: 20000 });
     const nums = page.locator('input[type=number]:visible');
-    const vals = C.vitals; // pulse, SpO2, RR, temp (F), systolic, diastolic
+    const vals = C.vitals; // pulse, SpO2, RR, temp (C), systolic, diastolic
     console.log('  numeric inputs in Vitals form:', await nums.count());
     for (let i = 0; i < vals.length; i++) await nums.nth(i).fill(vals[i]);
     await shot(page, 'wf-doc-4-vitals');

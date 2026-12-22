@@ -124,7 +124,7 @@
       "title": "Vitals form",
       "tip": "Ranges are shown next to each field; values outside the range can be flagged Abnormal.",
       "steps": [
-        "Enter Pulse, oxygen saturation, Respiratory rate and Temperature (this demo's form uses Fahrenheit).",
+        "Enter Pulse, oxygen saturation, Respiratory rate and Temperature (in degrees Celsius).",
         "Open Blood Pressure and enter systolic and diastolic values; choose the body position if needed.",
         "Click Save Form, then click Done on the consultation to save the visit."
       ],

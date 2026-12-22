@@ -957,3 +957,13 @@ html:not(.vp-billing) .bed-info :is(a.assign, a.transfer, a, button) { backgroun
 
 /* plain information, not a failure (e.g. nothing to print) */
 #vipers-root .vp-note-info { background: #0f4c5c; border-color: #0f4c5c; color: #fff; }
+
+/* 22 Dec 2026: older screens - drop-down text was cut in half; admin tiles put the icon beside the words */
+html:not(.vp-billing) body:has(.opd-header-wrapper) select { height: auto !important; min-height: 34px; line-height: 1.35; }
+a.button.app.big { height: auto !important; min-height: 115px; padding: 14px 10px !important; }
+a.button.app.big .vp-old-ico { display: grid; place-items: center; width: 60px; height: 60px; margin: 0 auto 10px; border-radius: 18px; }
+.bs-header .vp-hdr-logout { margin-left: 10px; }
+/* allergy check inside the prescription form */
+.vp-allergy { margin: 10px 0 14px; padding: 12px 14px; border-radius: 12px; border: 2px solid #dc2626; background: #fef2f2; color: #7f1d1d; font-size: 14px; line-height: 1.45; }
+.vp-allergy strong { display: block; margin-bottom: 2px; } .vp-allergy p { margin: 2px 0; color: inherit; }
+.vp-allergy.vp-allergy-soft { border-color: #d97706; background: #fffbeb; color: #78350f; }

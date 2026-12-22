@@ -146,6 +146,8 @@
       p = document.querySelectorAll('select[id^="time-picker-select"]');
     var dm = d && /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(d.value || '');
     if (!dm || !t.length || !p.length) return null;
+    // the box says which order it uses (day first since 22 Dec 2026; a browser may still hold the older month-first copy)
+    var dayFirst = /^dd/i.test(d.placeholder || ''), mo = +dm[dayFirst ? 2 : 1], da = +dm[dayFirst ? 1 : 2];
     var bad = null;
     function at(i) {
       var raw = t[i] ? (t[i].value || '').trim() : '';
@@ -154,7 +156,7 @@
         if (raw && !bad) bad = (i ? 'the end time' : 'the start time') + ' on the form ("' + raw + '") is not a valid time';
         return null;
       }
-      return new Date(+dm[3], +dm[1] - 1, +dm[2], (+m[1] % 12) + (ap === 'PM' ? 12 : 0), +m[2]).getTime();
+      return new Date(+dm[3], mo - 1, da, (+m[1] % 12) + (ap === 'PM' ? 12 : 0), +m[2]).getTime();
     }
     var r = { start: at(0), end: t.length > 1 ? at(1) : null };
     r.bad = bad;
@@ -266,6 +268,120 @@
       return pSend.apply(this, arguments);
     };
   })();
+  // ---------------- consultation safety (22 Dec 2026) ----------------
+  function q1(id) { return document.querySelector('[data-testid="' + id + '"]'); }
+  function ask(cls, title, lines, stay, go, onGo) {
+    if (!root || root.querySelector('.' + cls)) return;
+    var ov = el('div', { class: 'vp-overlay ' + cls, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title });
+    var no = el('button', { type: 'button', class: 'vp-primary', text: stay, onclick: function () { ov.remove(); } });
+    var yes = el('button', { type: 'button', class: 'vp-link vp-ask-go', text: go, onclick: function () { ov.remove(); onGo(); } });
+    ov.appendChild(el('div', { class: 'vp-tour' }, [el('h2', { text: title })].concat(lines.map(function (t) { return el('p', { text: t }); }),
+      [el('div', { class: 'vp-tour-actions' }, [yes, el('span', { class: 'vp-grow' }), no])])));
+    ov.addEventListener('keydown', function (e) { if (e.key === 'Escape') ov.remove(); });
+    root.appendChild(ov); no.focus();
+  }
+  // 1. Unsaved work. Home, the menus and Log out left a half-entered consultation or registration without a word.
+  var letGo = false;
+  function unsaved() {
+    if (BILLING || letGo) return '';
+    if (/^\/bahmni-v2\/clinical\//.test(location.pathname)) {
+      var c = q1('consultation-action-button'), d = q1('action-area-primary-button');
+      return c && c.disabled && d && !(d.disabled && /^\s*Done\s*$/.test(d.textContent)) ? 'This consultation' : '';
+    }
+    if (/^\/bahmni-v2\/registration\/patient\/new/.test(location.pathname))
+      return [].some.call(document.querySelectorAll('#first-name, #last-name'), function (i) { return i.value.trim(); }) ? 'This registration' : '';
+    return '';
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('a[href], #vp-hdr-logout, [role=menuitem], .cds--menu-item'), what;
+    if (!t || (root && root.contains(t) && t.id !== 'vp-hdr-logout') || !(what = unsaved())) return;
+    if (t.matches('a[href]')) { var u; try { u = new URL(t.href, location.href); } catch (x) { return; } if (t.target === '_blank' || u.pathname === location.pathname || !/^https?:$/.test(u.protocol)) return; }
+    else if (t.id !== 'vp-hdr-logout' && !/log\s?out/i.test(t.textContent || '')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    ask('vp-unsaved', what + ' is not saved', ['If you leave now, everything entered here since the last save is lost.'], 'Stay here', 'Leave without saving', function () {
+      letGo = true; setTimeout(function () { letGo = false; }, 4000);
+      if (document.contains(t)) t.click(); else location.href = '/bahmni-v2/home/';
+    });
+  }, true);
+  window.addEventListener('beforeunload', function (e) { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+  // 2. Allergies. Bahmni lets a medicine be prescribed to a patient allergic to it without any warning (tried 22 Dec 2026:
+  //    severe penicillin allergy, amoxicillin accepted). The names are compared by medicine group. It is a reminder, not a
+  //    drug database: it knows the groups below and equal names, and it never decides for the prescriber.
+  var ALLERGY_GROUPS = [
+    { n: 'penicillins', a: /penicill|cillin|clavulan/i, d: /cillin|penicill|clavulan/i, near: /\bcef|\bceph/i, nearText: 'is a cephalosporin; some people allergic to penicillins react to these too' },
+    { n: 'cephalosporins', a: /cephalospor|\bcef|\bceph/i, d: /\bcef|\bceph/i, near: /cillin|penicill/i, nearText: 'is a penicillin; some people allergic to cephalosporins react to these too' },
+    { n: 'sulfonamides', a: /sul(?:f|ph)(?:a|on)|trimoxazole|septrin|fansidar/i, d: /sul(?:f|ph)a(?!te)|trimoxazole|septrin|fansidar/i },
+    { n: 'aspirin and anti-inflammatory medicines', a: /nsaid|anti-?inflammator|aspirin|acetylsalicyl|ibuprofen|diclofenac|indomet|naproxen|ketorolac|meloxicam|piroxicam/i, d: /aspirin|acetylsalicyl|ibuprofen|diclofenac|indomet|naproxen|ketorolac|meloxicam|piroxicam/i },
+    { n: 'opioids', a: /opioid|opiate|morphine|codeine|pethidine|tramadol|fentanyl/i, d: /morphine|codeine|pethidine|tramadol|fentanyl/i },
+    { n: 'macrolides', a: /macrolide|erythromycin|azithromycin|clarithromycin/i, d: /erythromycin|azithromycin|clarithromycin/i },
+    { n: 'tetracyclines', a: /cycline/i, d: /cycline/i },
+    { n: 'quinolones', a: /quinolone|floxacin|nalidixic/i, d: /floxacin|nalidixic/i },
+    { n: 'aminoglycosides', a: /aminoglycoside|gentamicin|amikacin|streptomycin|kanamycin|neomycin/i, d: /gentamicin|amikacin|streptomycin|kanamycin|neomycin/i },
+    { n: 'nitroimidazoles', a: /nidazole/i, d: /nidazole/i },
+    { n: 'artemisinins', a: /artemi|artemether|artesunate/i, d: /artemi|artemether|artesunate/i },
+    { n: 'quinine medicines', a: /quinine|chloroquine|primaquine/i, d: /quinine|chloroquine|primaquine/i },
+    { n: 'ACE inhibitors', a: /\bace inhib|[a-z]pril\b/i, d: /[a-z]pril\b/i }
+  ];
+  var COMMON_WORDS = /^(drug|drugs|oral|tablet|tablets|capsule|solution|injection|powder|suspension|syrup|cream|ointment|acid|sodium|sulfate|sulphate|potassium|calcium|allergy|allergic|other|medicine|unknown|chewable|dispersible|hydrochloride|chloride)$/i;
+  function allergyConflict(allergen, drug) {
+    for (var i = 0; i < ALLERGY_GROUPS.length; i++) {
+      var g = ALLERGY_GROUPS[i]; if (!g.a.test(allergen)) continue;
+      if (g.d.test(drug)) return { strong: true, text: drug + ' belongs to the same group (' + g.n + ')' };
+      if (g.near && g.near.test(drug)) return { strong: false, text: drug + ' ' + g.nearText };
+    }
+    var words = (allergen.toLowerCase().match(/[a-z]{5,}/g) || []).filter(function (w) {
+      return !COMMON_WORDS.test(w) && !ALLERGY_GROUPS.some(function (g) { return g.a.test(w); });   // (a group word is judged by its group: "sulfa" is not in ferrous sulfate)
+    }), low = drug.toLowerCase();
+    for (var k = 0; k < words.length; k++) if (low.indexOf(words[k]) >= 0) return { strong: true, text: drug + ' contains it' };
+    return null;
+  }
+  var known = { id: '', names: [], state: '' }, accepted = '';
+  function loadAllergies(id) {
+    known = { id: id, names: [], state: 'loading' }; accepted = '';
+    fetch('/openmrs/ws/fhir2/R4/AllergyIntolerance?_count=100&patient=' + id, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/fhir+json' } })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        if (known.id !== id) return;
+        known.names = (j.entry || []).map(function (e) { return e.resource || {}; })
+          .filter(function (a) { var c = JSON.stringify([a.clinicalStatus, a.verificationStatus]); return !/"(inactive|resolved|refuted|entered-in-error)"/.test(c); })
+          .map(function (a) { var c = a.code || {}; return c.text || ((c.coding || []).filter(function (x) { return x.display; })[0] || {}).display || ''; }).filter(Boolean);
+        known.state = 'ok';
+      }).catch(function () { if (known.id === id) known.state = 'failed'; });
+  }
+  function text(sel) { return [].map.call(document.querySelectorAll(sel), function (e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
+  function conflicts() {
+    var all = known.names.concat(text('[data-testid^="allergy-display-name-"]')), out = [], seen = {};
+    text('[data-testid^="medication-name-"]').forEach(function (m) {
+      m = m.replace(/\s*-\s*[^-]*$/, '');
+      all.forEach(function (a) { var c = allergyConflict(a, m), k = m + '|' + a; if (c && !seen[k]) { seen[k] = 1; out.push({ a: a.replace(/\s*\[drug\]\s*/i, ''), m: m, strong: c.strong, text: c.text }); } });
+    });
+    return out;
+  }
+  function conflictLines(l) { return l.map(function (c) { return (c.strong ? 'Recorded allergy: ' : 'Caution, recorded allergy: ') + c.a + '. ' + c.text + '.'; }); }
+  function allergyWatch() {
+    var m = /^\/bahmni-v2\/clinical\/([0-9a-f-]{36})/i.exec(location.pathname), tile = m && q1('medication-form-tile-test-id');
+    if (!tile) { known.id = ''; return; }
+    if (known.id !== m[1]) loadAllergies(m[1]);
+    var meds = document.querySelectorAll('[data-testid^="medication-name-"]').length, l = meds ? conflicts() : [];
+    var lines = conflictLines(l); if (meds && known.state === 'failed') lines.push('The recorded allergies could not be read just now. Check them in the patient\'s record before prescribing.');
+    var box = tile.querySelector('.vp-allergy'), key = lines.join('\n');
+    if (!key) { if (box) box.remove(); return; }
+    if (box && box.getAttribute('data-key') === key) return;
+    if (box) box.remove();
+    box = el('div', { class: 'vp-allergy' + (l.some(function (c) { return c.strong; }) ? '' : ' vp-allergy-soft'), role: 'alert', 'data-key': key }, [el('strong', { text: 'Allergy check' })].concat(lines.map(function (t) { return el('p', { text: t }); })));
+    var title = q1('medication-form-title-test-id'); tile.insertBefore(box, title ? title.nextSibling : tile.firstChild);
+  }
+  if (!BILLING && /^\/bahmni-v2\//.test(location.pathname)) {
+    setInterval(allergyWatch, 700);
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-testid="action-area-primary-button"]');
+      if (!b || !/^\s*Done\s*$/.test(b.textContent) || !q1('medication-form-tile-test-id')) return;
+      var l = conflicts().filter(function (c) { return c.strong; }), key = l.map(function (c) { return c.m + '|' + c.a; }).join('\n');
+      if (!l.length || key === accepted) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      ask('vp-allergy-ask', 'Prescribe despite the allergy?', conflictLines(l), 'Go back and change it', 'Prescribe anyway', function () { accepted = key; b.click(); });
+    }, true);
+  }
   // In-Patient discharge (Codex audit 12 Dec 2026): Bahmni's discharge records the discharge and frees the bed but leaves
   // the visit open, so discharged patients stayed "in clinic" and later work (documents, prints) landed on the old stay.
   // After a confirmed discharge the nurse now chooses explicitly: close the visit now, or keep it open (e.g. the bill is
@@ -997,7 +1113,9 @@
       var p = document.createElement('p');
       p.className = 'vp-tile-brief'; p.setAttribute('data-for', id);
       p.appendChild(document.createTextNode(b[1]));
-      if (b[2]) { var n = document.createElement('span'); n.className = 'vp-tile-next'; n.textContent = 'Next \u2192 ' + b[2]; p.appendChild(n); }
+      // (Reception has no Reports: its journey ends with Patient Documents)
+      var has = b[2] !== 'Reports' || [].some.call(tiles, function (x) { return /reports/.test(x.getAttribute('data-testid') || '') || /\/reports/.test(x.getAttribute('href') || ''); });
+      if (b[2] && has) { var n = document.createElement('span'); n.className = 'vp-tile-next'; n.textContent = 'Next \u2192 ' + b[2]; p.appendChild(n); }
       tiles[i].appendChild(p);
     }
   }
@@ -1494,6 +1612,7 @@
     // older screens (Patient Documents, In-Patient, ...) keep Log out behind a small user icon at the header's right end
     var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info') : null;
     if (old) u = old;
+    if (!u && /^\/vipers-stats/.test(location.pathname)) u = document.querySelector('.bs-home');
     var q = u && u.getBoundingClientRect();
     if (!q || q.width < 2 || q.top > 80) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
     if (!btn) {
@@ -1507,7 +1626,7 @@
     // user icon's menu, at the right end, stays)
     if (old) Array.prototype.forEach.call(document.querySelectorAll('.opd-header-wrapper ul > li > a'), function (a) {
       var r = a.getBoundingClientRect();
-      if (r.width > 0 && r.left < innerWidth / 2 && /^\s*log\s?out\s*$/i.test(a.textContent)) a.parentNode.style.display = 'none';
+      if (r.width > 0 && r.left < innerWidth / 2 && /^\s*(log\s?out|LOGOUT_TRANSLATION_KEY)\s*$/i.test(a.textContent)) a.parentNode.style.display = 'none';
     });
   }
   // Older-style screens (Appointments, the Clinical patient search) have a header with only a Home arrow and no way to

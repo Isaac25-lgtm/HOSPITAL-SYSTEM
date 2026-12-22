@@ -34,7 +34,7 @@ AGE_BANDS = [(0, 4, '0-4'), (5, 14, '5-14'), (15, 24, '15-24'), (25, 49, '25-49'
 VISIT_TYPES = [('OPD', 'opd'), ('EMERGENCY', 'emergency'), ('Follow Up', 'followup'), ('IPD', 'ipd')]
 APPT_STATUS = ['Scheduled', 'CheckedIn', 'Completed', 'Missed', 'Cancelled']
 TOP = 10                             # named categories per ranking; the rest is "Other"
-FEVER_F = 100.4                      # temperature is recorded in degrees Fahrenheit
+FEVER_C = 38.0                       # temperature is recorded in degrees Celsius (since 22 Dec 2026; see clinic-policy.sh)
 UNCODED_DRUG = 'Other (not in the drug list)'
 UNCODED_ITEM = 'Other (not in the price list)'
 ANTIMALARIAL = re.compile(r'artemether|lumefantrine|artesunate|dihydroartemisinin|amodiaquine|quinine|piperaquine', re.I)
@@ -259,7 +259,7 @@ def collect(db, today):
         c, v, day = int(c), float(v), day_of(d)
         if c == cid['Temperature']:
             S.add('temp_n', day)
-            if v >= FEVER_F:
+            if (v if v < 50 else (v - 32) * 5 / 9) >= FEVER_C - 0.001:   # (an old Fahrenheit reading still counts rightly)
                 S.add('fever_n', day)
         else:
             bp[enc]['s' if c == cid['Systolic blood pressure'] else 'd'] = v
@@ -386,7 +386,7 @@ def collect(db, today):
         'generated': datetime.now(TZ).isoformat(timespec='seconds'),
         'first': first.isoformat(), 'last': today.isoformat(), 'days': S.n,
         'demo': demo,
-        'units': {'temperature': 'F', 'money': 'UGX'},
+        'units': {'temperature': 'C', 'money': 'UGX'},
         'bands': [b for _, _, b in AGE_BANDS],
         'wards': [{'name': w, 'beds': wards[w]} for w in ward_names],
         'now': {'open_visits': int(open_visits[0][0]), 'in_beds': int(in_beds[0][0]), 'due': round(int(due[0][0]) / 100)},

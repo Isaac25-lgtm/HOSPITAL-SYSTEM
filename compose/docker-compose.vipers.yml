@@ -25,6 +25,11 @@ services:
       - /opt/vipers/branding/crater-guard/InvoicesRequest.php:/var/www/app/Http/Requests/InvoicesRequest.php:ro
       - /opt/vipers/branding/crater-guard/GeneratesPdfTrait.php:/var/www/app/Traits/GeneratesPdfTrait.php:ro
 
+  # the appointment form with day-first dates (appointments-dates.py, built by stage-mounts.sh)
+  appointments:
+    volumes:
+      - /opt/vipers/branding/web-guard/appointment.js:/usr/local/apache2/htdocs/appointments/appointment.js:ro
+
   # reports signs in to OpenMRS as reports-user; its stock template hard-codes the public default password.
   # Use a template whose password comes from REPORTS_SERVICE_PASSWORD (set by 04-harden.sh in .env.vipers).
   reports:

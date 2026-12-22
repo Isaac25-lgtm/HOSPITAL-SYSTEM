@@ -72,7 +72,7 @@ for l in en es; do
     .REGISTRATION_INSTITUTION_NAME = $n | .BAHMNI = $n | .REGISTRATION_INSTITUTION_REGISTERED = ""
     | .REGISTRATION_INSTITUTION_ADDRESS = $a' $BASE/print-i18n/$l.json > $PT/$l.json
 done
-jq '.TEHSIL = "District" | .VILLAGE = "Village / Town"
+jq '.TEHSIL = "District" | .VILLAGE = "Town / Parish"
   | .NOTICE_BRING_CARD = "Bring this card to every visit."
   | .NOTICE_TAKE_MEDICINES = "Take your medicines as the doctor explained."
   | .NOTICE_REGISTRATION_TIMINGS = "Ask at Reception for clinic days and times."
@@ -81,6 +81,18 @@ jq '.TEHSIL = "District" | .VILLAGE = "Village / Town"
   | .CAUTION_SMOKING = "Smoking and chewing tobacco can cause cancer, heart disease and lung disease."' $PT/en.json > $PT/en.tmp && mv -f $PT/en.tmp $PT/en.json
 # the card asks for bahmni-icon.png, which the release does not ship (broken picture on every card)
 cp $PUB/vipers-mark.png $OV/registration/registrationCardLayout/images/bahmni-icon.png
+
+# Registration for Uganda (22 Dec 2026): names may hold a hyphen, apostrophe, space or accent (Ng'ang'a, Nakato-Ssali were
+# refused); a phone number is asked for but not demanded (a child or an unconscious patient may have none); any place can be
+# typed (the stock form only took places from an Indian sample list). Labels and districts: clinic-policy.sh.
+mkdir -p $OV/registration/v2
+[ -f $BASE/registration-v2-app.json ] || cp $SRC/registration/v2/app.json $BASE/registration-v2-app.json
+jq --arg n "^[A-Za-z\u00C0-\u017F][A-Za-z\u00C0-\u017F' .\u2019-]*\$" '
+  .fieldValidation.firstName.pattern = $n | .fieldValidation.middleName.pattern = $n | .fieldValidation.lastName.pattern = $n
+  | (.patientInformation.contactInformation.attributes[] | select(.field == "phoneNumber") | .required) = false
+  | del(.patientInformation.addressHierarchy.strictAutocompleteFromLevel)' $BASE/registration-v2-app.json > $OV/registration/v2/app.json
+mkdir -p $PT/../prescriptions; [ -f $BASE/prescription.html ] || cp $CFG/print-templates/prescriptions/template.html $BASE/prescription.html
+sed -e 's#Village / Town: <span#Town / Parish: <span#' -e 's#P\.O: <span#Village: <span#' $BASE/prescription.html > $PT/../prescriptions/template.html
 
 # Appointment form: it reads config.prioritiesForDateless without checking that it exists. Missing, its date handler
 # crashes after every typed date and never clears the "date is required" warning. Say explicitly: none.

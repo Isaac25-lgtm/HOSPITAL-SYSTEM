@@ -665,14 +665,14 @@ class Gen:
                                        'asNeededBoolean': False, 'route': {'coding': [{'code': ROUTE[route]}]},
                                        'doseAndRate': [{'doseQuantity': {'value': d['dose'], 'code': UNIT[unit]}}]}],
                 'priority': 'routine', 'dispenseRequest': {'numberOfRepeatsAllowed': 0, 'quantity': {'value': qty, 'code': UNIT[unit]}}}})
-        # vital signs (temperature in degrees Fahrenheit, as on the screen)
+        # vital signs (temperature in degrees Celsius, as on the screen)
         child = age < 12
-        temp = round(r.uniform(100.6, 103.6), 1) if v['fever'] else round(r.gauss(98.3, 0.45), 1)
-        temp = min(temp, 100.2) if not v['fever'] else temp
+        temp = round(r.uniform(38.1, 39.8), 1) if v['fever'] else round(r.gauss(36.8, 0.25), 1)
+        temp = min(temp, 37.8) if not v['fever'] else temp
         pulse = int(r.gauss(112 if child else 80, 10) + (14 if v['fever'] else 0))
         rr = int(r.gauss(30 if age < 5 else 22 if child else 18, 3) + (6 if v['kind'] == 'fever' and 'pneumonia' in str(v['dx']).lower() else 0))
         spo2 = int(min(99, r.gauss(92, 2) if 'pneumonia' in str(v['dx']).lower() else r.gauss(97.5, 1)))
-        vit = [(V_PULSE, '14-0', pulse, False), (V_SPO2, '15-0', spo2, spo2 < 94), (V_RR, '16-0', rr, False), (V_TEMP, '17-0', temp, temp >= 100.4)]
+        vit = [(V_PULSE, '14-0', pulse, False), (V_SPO2, '15-0', spo2, spo2 < 94), (V_RR, '16-0', rr, False), (V_TEMP, '17-0', temp, temp >= 38.0)]
         bp = None
         if age >= 15:
             if v['bp'] == 'high':

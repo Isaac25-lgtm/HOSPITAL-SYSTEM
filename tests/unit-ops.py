@@ -173,11 +173,13 @@ with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     d = Path(tmp); (d/'bin').mkdir(); br = d/'branding'
     (d/'bin'/'docker').write_text('#!/bin/bash\ncase "$*" in *bahmni/reports*) printf "openmrs.service.password=default\\nother=1\\n";; '
                                   '*crater-nginx*) printf "server {\\n  access_log /var/log/nginx/access.log;\\n}\\n";; '
-                                  '*"crater-php"*" -l") cat > /dev/null;; *crater-php*) cat "$STOCK/$(basename "${@: -1}")";; *) exit 1;; esac\n', newline='\n')
+                                  '*bahmni/appointments*) cat "$STOCK/appointment.js";; *"crater-php"*" -l") cat > /dev/null;; *crater-php*) cat "$STOCK/$(basename "${@: -1}")";; *) exit 1;; esac\n', newline='\n')
     stock = d/'stock'; stock.mkdir()
     (stock/'PaymentsController.php').write_text('<?php\nclass P\n{\n        $payment = Payment::createPayment($request);\n        $payment = $payment->updatePayment($request);\n        Payment::deletePayments($request->ids);\n}\n', newline='\n')
     (stock/'InvoicesController.php').write_text('<?php\nclass I\n{\n        $invoice = Invoice::createInvoice($request);\n}\n', newline='\n')
     (stock/'GeneratesPdfTrait.php').write_text('<?php\ntrait T\n{\n        return response()->make($pdf->stream(), 200, [\n}\n', newline='\n')
+    Q = '\\"'
+    (stock/'appointment.js').write_text(('u=n.format(@MM/DD/YYYY@);s=void 0===l?@m/d/Y@:l;dateFormat:@m/d/Y@,locale:;placeholder:@mm/dd/yyyy@;' + 'x.format(@MM-DD-YYYY@);' * 8).replace('@', Q), newline='\n')
     for q in ('PaymentRequest', 'InvoicesRequest'): (stock/(q + '.php')).write_text('<?php\nclass Q\n{\n}\n', newline='\n')
     (d/'bin'/'docker').chmod(0o755)
     run = lambda: bash('export PATH="$1:$PATH" VIPERS_BRANDING="$2" STOCK="$4"; bash "$3"', d/'bin', br, ROOT/'scripts/stage-mounts.sh', stock)
@@ -186,6 +188,8 @@ with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     r = run(); assert r.returncode == 0, (r.stdout, r.stderr)
     assert tpl.is_file() and 'openmrs.service.password=${REPORTS_SERVICE_PASSWORD}' in tpl.read_text()
     assert conf.is_file() and 'access_log /var/log/nginx/access.log vipers_noquery;' in conf.read_text()
+    aj = (br/'web-guard'/'appointment.js').read_text()
+    assert 'dd/mm/yyyy' in aj and aj.count('DD-MM-YYYY') == 8 and 'm/d/Y' not in aj.replace('d/m/Y', ''), aj
     pc = (br/'crater-guard'/'PaymentsController.php').read_text()
     assert pc.count('vipersLock($request);') == 3 and 'lockForUpdate' in pc and 'already fully paid' in pc and pc.rstrip().endswith('}'), pc
     assert 'vipersCheck($request);' in (br/'crater-guard'/'InvoicesController.php').read_text()

@@ -55,7 +55,8 @@ const twelve = hhmm => { const [h, m] = hhmm.split(':').map(Number); return { t:
   }
   async function setDate(day) {
     const date = page.locator('input[id="Appointment Date"]'); await date.click();
-    await page.keyboard.type(day.typed, { delay: 30 }); await page.keyboard.press('Escape');
+    ok.dayFirst = /^dd/i.test(await date.getAttribute('placeholder'));
+    await page.keyboard.type(ok.dayFirst ? `${day.dd}/${day.mm}/${day.yyyy}` : day.typed, { delay: 30 }); await page.keyboard.press('Escape');
   }
   // fast = Codex's sequence (fill, then choose AM/PM at once, focus still in the time box); slow = a person pausing
   async function setTimes(start, end, fast) {

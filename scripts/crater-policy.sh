@@ -27,6 +27,13 @@ while read -r tb ty; do
   [[ "$tb" =~ ^[a-z_]+$ && "$ty" =~ ^varchar\([0-9]+\)$ ]] || continue
   M "alter table $tb modify unique_hash $ty character set utf8mb4 collate utf8mb4_bin null" > /dev/null && echo "document links of $tb: capital letters now count"
 done < <(M "$CI")
+# Kampala time and day-first dates. The stock company ran on India time: from 21:30 Kampala time an invoice got tomorrow's
+# date (found 22 Dec 2026; the first installation skipped these settings when the currency was already set).
+n=$(M "select count(*) from company_settings where (\`option\`='time_zone' and value<>'Africa/Kampala') or (\`option\`='carbon_date_format' and value<>'d/m/Y') or (\`option\`='moment_date_format' and value<>'DD/MM/YYYY')")
+if [[ "$n" =~ ^[1-9]$ ]]; then
+  M "update company_settings set value=case \`option\` when 'time_zone' then 'Africa/Kampala' when 'carbon_date_format' then 'd/m/Y' else 'DD/MM/YYYY' end where \`option\` in ('time_zone','carbon_date_format','moment_date_format')"
+  docker exec bahmni-lite-crater-php-1 php /var/www/artisan cache:clear > /dev/null 2>&1; echo "billing: Kampala time, day-first dates"
+fi
 # one price covers the random and the fasting test; the stock list named only the random one, so fasting tests were billed wrongly
 if [ "$(M "select count(*) from items where name='Blood Sugar (RBS)'")" = 1 ] && [ "$(M "select count(*) from items where name='Blood Sugar (RBS/FBS)'")" = 0 ]; then
   M "update items set name='Blood Sugar (RBS/FBS)', description='Random or fasting blood sugar' where name='Blood Sugar (RBS)'"; echo "price list: Blood Sugar (RBS/FBS)"
