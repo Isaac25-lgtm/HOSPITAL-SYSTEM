@@ -86,6 +86,8 @@ do_check() {   # as a computer in the hospital sees it: by name and by number, w
   [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://$IP/setup/)" = 200 ] || { echo "no setup page"; return 1; }
   # the records answer behind the pages: the owner's account signs in
   ( source /opt/vipers/secrets/vipers.env; curl -sk -m 30 -K <(printf 'user = "superman:%s"\n' "$OPENMRS_OWNER_PASSWORD") $API/session | jq -e '.authenticated == true' > /dev/null ) || { echo "the owner's account does not sign in"; return 1; }
+  # stored documents and reports work too (each goes to OpenMRS on its own)
+  ( source $S/auth-check.sh; for i in $(seq 1 12); do W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
   # nothing but the web is reachable from the network
   u=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | grep -vxE '22|53|80|443|9443' || true); [ -z "$u" ] || { echo "open to the network and should not be: $u"; return 1; }
   [ -z "$(vipers dc ps -a --format '{{.Service}} {{.State}}' | awk '$2!="running"')" ]
@@ -95,14 +97,14 @@ apply() {   # $1: folder of the kit; $2=back: the programs kept from before
   rsync -a --delete "$1/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
   put_kit; install -m 755 $S/vipers.sh /usr/local/bin/vipers
   if [ "${2:-}" = back ]; then for i in addons caddy; do docker tag vipers/$i:previous vipers/$i:1; done; else rsync -a "$W/media/" /opt/vipers/edge/media/; zstd -dc "$P/images.tar.zst" | docker load; fi
-  LAN_ONLY=1 bash $S/lan.sh set; do_configure; do_web; answers; do_roles; do_brand; vipers dc restart crater-php crater-nginx; bash $S/clinic-policy.sh; for i in 1 2 3 4 5; do bash $S/crater-policy.sh && break; sleep 8; [ $i != 5 ]; done; do_operations
+  LAN_ONLY=1 bash $S/lan.sh set; do_configure; do_web; answers; do_roles; do_brand; vipers dc restart crater-php crater-nginx patient-documents; bash $S/clinic-policy.sh; for i in 1 2 3 4 5; do bash $S/crater-policy.sh && break; sleep 8; [ $i != 5 ]; done; do_operations
 }
 attempt() { ( trap - ERR; set -Eeuo pipefail; apply "$@"; do_check ) >> $LOG 2>&1; }     # (a process of its own: any failing step ends it)
 if [ "$UPD" = 1 ]; then
   while read -r i; do case "$i" in vipers/*) ;; *) docker image inspect "$i" > /dev/null 2>&1 || { say "this version brings another release of $i: that needs a planned upgrade, not an update. Nothing was changed"; exit 1; } ;; esac; done < "$W/images.txt"
   CUR=backup; say "saving all records first"; bash $S/backup.sh before-update >> $LOG 2>&1
   R=/opt/vipers/releases; install -d -m 700 $R; rsync -a --delete $K/ $R/previous-kit/; for i in addons caddy; do docker tag vipers/$i:1 vipers/$i:previous; done
-  say "putting version $NEWV in place of $OLDV (about 6 minutes; people should save and log out)"; trap - ERR; set +e; attempt "$W/kit"; RC=$?
+  say "putting version $NEWV in place of $OLDV (2 to 5 minutes; people should save and log out)"; trap - ERR; set +e; attempt "$W/kit"; RC=$?
   if [ $RC = 0 ]; then echo "$NEWV" > "$ST/files"; save_answers; rm -rf "$W"; say "UPDATED to $NEWV and checked, in $(( (SECONDS - T0) / 60 )) minutes. The records are as they were."; exit 0; fi
   say "version $NEWV did not pass its checks; putting $OLDV back"; attempt $R/previous-kit back; RC=$?; rm -rf "$W"
   if [ $RC = 0 ]; then say "$OLDV is running again and checked. No records were lost. The reason is in $LOG"; else say "FAILED: $OLDV did not pass its checks either. Do not reinstall: ask for help. The records are safe in the backup \"before-update\""; fi; exit 1

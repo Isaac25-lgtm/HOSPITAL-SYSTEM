@@ -27,6 +27,7 @@ case "${1:-ps}" in
     echo; printf 'OpenMRS session API: '; curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8443/openmrs/ws/rest/v1/session
     printf 'Bahmni home:         '; curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8443/bahmni/home/
     printf 'Crater:              '; curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8444/login
+    ( source /opt/vipers/scripts/auth-check.sh; services_ok && echo 'Documents, reports:  working' ) || true
     ;;
   *) echo "usage: vipers up|down|restart [svc]|ps|logs [svc]|health|pull|config|dc <args>"; exit 1 ;;
 esac

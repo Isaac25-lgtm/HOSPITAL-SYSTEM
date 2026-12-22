@@ -33,7 +33,9 @@ auth_ok admin "$NEW" && echo "admin: already hardened" || { setpw admin "$NEW" |
 
 STOCK=/opt/vipers/secrets/stock-users.env
 touch "$STOCK"; chmod 600 "$STOCK"
-for S in registration doctor "Lab Manager" "Lab System" "Reports User"; do
+# HARDEN_ONLY="Reports User": just that account (after a restore: the records carry the password of the server they were saved on)
+ACCOUNTS=(registration doctor "Lab Manager" "Lab System" "Reports User"); [ -z "${HARDEN_ONLY:-}" ] || ACCOUNTS=("$HARDEN_ONLY")
+for S in "${ACCOUNTS[@]}"; do
   [ -z "$(uuid_of "$S")" ] && continue
   KEY=$(echo "$S" | tr ' a-z' '_A-Z')
   # a recorded password counts only if it really works (an earlier failed change is repaired here)
@@ -58,7 +60,7 @@ if [ -n "$RP" ] && ! grep -q "^REPORTS_SERVICE_PASSWORD=$RP\$" "$ENVF"; then
   vipers dc up -d reports >/dev/null 2>&1 && echo "reports service given the new reports-user password" || FAILED=1
 fi
 
-for S in superman admin registration doctor "Lab Manager" "Lab System" "Reports User"; do
+for S in superman admin "${ACCOUNTS[@]}"; do
   U=$(echo "$USERS" | jq -r --arg s "$S" '.results[] | select(.systemId==$s or .username==$s) | (if (.username // "") != "" then .username else .systemId end)' | head -1)
   [ -n "$U" ] || { echo "FAIL: expected account $S missing"; FAILED=1; continue; }
   auth_ok "$U" Admin123; result=$?

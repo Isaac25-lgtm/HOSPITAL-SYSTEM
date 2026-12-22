@@ -165,7 +165,9 @@ with tempfile.TemporaryDirectory(prefix='vipers-d02-') as tmp:
 reset = (ROOT/'scripts/reset-demo.sh').read_text()
 assert '"$D"/*.tgz' not in reset and 'for v in $RESTORE_VOLS' in reset and reset.index('RESTORE_VOLS=') < reset.index('vipers dc stop')
 # the web proxies resolve the restarted services again after the restore (restore drill, 29 Oct)
-assert reset.index('vipers dc restart proxy crater-nginx') > reset.index('vipers up >/dev/null')
+assert reset.index('vipers dc restart proxy crater-nginx patient-documents') > reset.index('vipers up >/dev/null')
+# ... and the reports service gets a password that works with the restored records (offline restore, 22 Dec)
+assert reset.index('HARDEN_ONLY=') < reset.index('restore-copy.sh does the rest') and 'services_ok' in (ROOT/'scripts/restore-copy.sh').read_text() and 'services_ok' in (ROOT/'scripts/install-offline.sh').read_text()
 print('PASS | restore uses only the verified inventory: unlisted (corrupt or valid) archives, stray entries and unknown volumes are refused')
 
 # D03: mount sources are files before the first start (also replacing an empty directory Docker made earlier)

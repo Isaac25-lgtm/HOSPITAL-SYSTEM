@@ -44,7 +44,7 @@ anything: do it once a month.
 
 ## A newer version
 
-Open the new package's folder on the server and run `sudo bash install.sh --update`. It saves all records, takes about 6 minutes
+Open the new package's folder on the server and run `sudo bash install.sh --update`. It saves all records, takes 2 to 5 minutes
 (people should save and log out), and checks everything. If a check fails it puts the old version back by itself.
 
 ## If the server's number or names change

@@ -46,10 +46,10 @@ else
 RF=0; python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
 fi
 vipers up >/dev/null
-# the web proxies (Bahmni's and Crater's nginx) were not stopped and still hold the internal addresses they resolved when
+# the web proxies (Bahmni's, Crater's and the documents' nginx) were not stopped and still hold the internal addresses they resolved when
 # they started; the services restarted above may have new ones (found by the 29 Oct restore drill: /openmrs reached
 # another container). Restart them so they resolve again.
-vipers dc restart proxy crater-nginx >/dev/null
+vipers dc restart proxy crater-nginx patient-documents >/dev/null
 # the restored billing database carries the rules it was saved with: put ours back
 bash "$(dirname "$0")/crater-policy.sh" || { sleep 15; bash "$(dirname "$0")/crater-policy.sh"; } || echo "WARNING: billing rules not applied; the guard retries within 15 minutes"
 # report back only when the system is usable: OpenMRS answers through the web proxy, and the first (slow) searches after a
@@ -60,6 +60,8 @@ W=(-sk -m 120 -o /dev/null -u "superman:$OPENMRS_OWNER_PASSWORD")
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/bahmni/terminologies/concepts?limit=20&locale=en&term=malaria" || true
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/patient?q=test&v=default" || true
 if curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "ready: OpenMRS answering"
+  # the records carry the reports account's password of the server and day they were saved on: give the reports service one that works
+  HARDEN_ONLY="Reports User" bash "$(dirname "$0")/04-harden.sh" || echo "WARNING: the reports service may not sign in"
   # the restored database carries the roles it was saved with: apply ours before anyone uses the demo (the guard would only within 15 minutes)
   [ "${VIPERS_RESTORE_HOSPITAL:-}" = 1 ] && exit 0      # (restore-copy.sh does the rest for a hospital)
   bash "$(dirname "$0")/clinic-policy.sh" || echo "WARNING: clinic settings not applied; the guard retries within 15 minutes"

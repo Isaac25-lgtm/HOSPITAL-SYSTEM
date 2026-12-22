@@ -34,6 +34,7 @@ if [ -f /opt/vipers/edge/lan.env ]; then source /opt/vipers/edge/lan.env; bash $
 [ ! -s "$X.server/site.json" ] || install -m 644 "$X.server/site.json" /opt/vipers/edge/addons/public/site.json
 source /opt/vipers/secrets/vipers.env; source $S/auth-check.sh
 for i in $(seq 1 60); do omrs_auth superman "$OPENMRS_OWNER_PASSWORD" https://127.0.0.1:8443/openmrs/ws/rest/v1 && break; sleep 5; [ $i != 60 ] || { echo "RESTORED, but the owner account does not sign in"; exit 1; }; done
+for i in $(seq 1 12); do W=$(services_ok) && break; sleep 10; [ $i != 12 ] || { echo "RESTORED, but not everything works: $W"; exit 1; }; done
 bash $S/clinic-policy.sh; bash $S/crater-policy.sh; rm -f /var/lib/vipers/stats-fingerprint
 O() { docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" bahmni-lite-openmrsdb-1 mysql -uroot openmrs -N -e "$1" 2>/dev/null; }
 echo "RESTORED: $(O 'select count(*) from patient where voided=0') patients, $(O 'select count(*) from visit where voided=0') visits, last entry $(O 'select max(date_created) from encounter')"
