@@ -29,21 +29,23 @@ K=/root/vipers-hospital-deploy; S=/opt/vipers/scripts; LITE=/opt/vipers/bahmni-d
 [ "$(date +%s)" -gt "$(date -d "$(stat -c %y "$P/VERSION" | cut -d' ' -f1)" +%s)" ] || { say "the clock is wrong: it says $(date). Set it first: timedatectl set-time 'YYYY-MM-DD HH:MM:SS'"; exit 1; }
 if [ -z "$IP" ]; then N=$(ip -4 -o addr show scope global | awk '$2!~/^(docker|br-|veth)/{print $4}' | cut -d/ -f1); [ "$(echo "$N" | grep -c .)" = 1 ] || { say "which number is this server's on the hospital network? Give it with --ip. It has: $(echo $N)"; exit 1; }; IP=$N; fi
 [ "$TRAIN" = 1 ] || [ ! -f "$ST/live" ] || say "this server is live already; continuing only unfinished steps"
-say "checking the package (a damaged USB copy is found here)"; (cd "$P" && sha256sum -c --quiet SHA256SUMS) || { say "the package is damaged: copy it again"; exit 1; }
+say "checking the package (a damaged USB copy is found here)"; (cd "$P" && sha256sum -c --status SHA256SUMS 2>/dev/null) || { say "the package is damaged or incomplete: copy the whole folder again ($(cd "$P" && sha256sum -c SHA256SUMS 2>/dev/null | grep -v ': OK$' | cut -d: -f1 | tr '\n' ' '))"; exit 1; }
+W=/opt/vipers/install-files; if [ ! -f "$ST/files" ]; then rm -rf "$W"; install -d "$W"; tar -xf "$P/files.tar" -C "$W"; fi
 
 do_debs() {   # only what this Ubuntu does not have; never an older version over a newer one, never the internet
-  local f n l=(); for f in "$P"/debs/*.deb; do n=$(dpkg-deb -f "$f" Package); dpkg-query -W -f='${Status}' "$n" 2>/dev/null | grep -q 'ok installed' || l+=("$f"); done
+  local f n l=(); for f in "$W"/debs/*.deb; do n=$(dpkg-deb -f "$f" Package); dpkg-query -W -f='${Status}' "$n" 2>/dev/null | grep -q 'ok installed' || l+=("$f"); done
   [ ${#l[@]} = 0 ] || { dpkg -i --force-confdef --force-confold "${l[@]}" || dpkg --configure -a; }
   for n in docker jq git rsync openssl perl curl python3 avahi-publish; do command -v $n || { echo "MISSING after installation: $n"; return 1; }; done
 }
-do_docker() { bash "$P/kit/scripts/01-install-docker.sh"; docker info > /dev/null; }
-do_images() { zstd -dc "$P/images.tar.zst" | docker load; while read -r i; do docker image inspect "$i" > /dev/null; done < "$P/images.txt"; }
+do_docker() { bash "$W/kit/scripts/01-install-docker.sh"; docker info > /dev/null; }
+do_images() { zstd -dc "$P/images.tar.zst" | docker load; while read -r i; do docker image inspect "$i" > /dev/null; done < "$W/images.txt"; }
 do_files() {
-  hostname > /opt/vipers/server-name; rsync -a --delete "$P/kit/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
-  [ -d $LITE ] || { install -d /opt/vipers/bahmni-docker; tar -xzf "$P/bahmni-docker.tar.gz" -C /opt/vipers/bahmni-docker; }
-  install -d $S /opt/vipers/edge /opt/vipers/hospital; rsync -a $K/scripts/ $S/; chmod 755 $S/*.sh $S/*.py; rsync -a $K/edge/ /opt/vipers/edge/; mv -f /opt/vipers/edge/Caddyfile /opt/vipers/edge/Caddyfile.online; rsync -a "$P/media/" /opt/vipers/edge/media/
+  hostname > /opt/vipers/server-name; rsync -a --delete "$W/kit/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
+  [ -d $LITE ] || { install -d /opt/vipers/bahmni-docker; tar -xzf "$W/bahmni-docker.tar.gz" -C /opt/vipers/bahmni-docker; }
+  install -d $S /opt/vipers/edge /opt/vipers/hospital; rsync -a $K/scripts/ $S/; chmod 755 $S/*.sh $S/*.py; rsync -a $K/edge/ /opt/vipers/edge/; mv -f /opt/vipers/edge/Caddyfile /opt/vipers/edge/Caddyfile.online; rsync -a "$W/media/" /opt/vipers/edge/media/
   install -m 755 $S/vipers.sh /usr/local/bin/vipers; ln -sfn $S/staff.sh /usr/local/bin/vipers-staff
   [ -z "$WARDS" ] || install -m 644 "$WARDS" /opt/vipers/hospital/wards.tsv
+  rm -rf "$W"
 }
 do_network() { LAN_ONLY=1 bash $S/lan.sh set --ip "$IP" --host "$HOST" --billing "$BILL"; }
 do_configure() { bash $K/scripts/02-configure.sh; }
