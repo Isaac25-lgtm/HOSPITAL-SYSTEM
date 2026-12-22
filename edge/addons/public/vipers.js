@@ -2012,6 +2012,27 @@
     }, 250);
   }
 
+  // ---------------- the hospital system is still starting ----------------
+  // After a power cut or an update the pages open minutes before OpenMRS answers: signing in then failed without a reason.
+  // Asked twice at page load (one odd answer is not a start-up); the notice goes away and the page continues by itself.
+  function systemAnswers() {
+    return fetch('/openmrs/ws/rest/v1/session', { credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.type !== 'opaqueredirect' && r.status < 500; }).catch(function () { return null; });
+  }
+  function startingNotice() {
+    if (BILLING) return;
+    systemAnswers().then(function (a) {
+      if (a !== false) return;
+      setTimeout(function () { systemAnswers().then(function (b) {
+        if (b !== false || document.getElementById('vp-starting')) return;
+        document.body.appendChild(el('div', { id: 'vp-starting', class: 'vp-overlay', role: 'alertdialog', 'aria-label': 'The system is starting' }, [el('div', { class: 'vp-tour' }, [
+          el('h2', { text: 'The hospital system is starting' }),
+          el('p', { text: 'After a power cut or an update this takes about 5 minutes. Nothing is lost. This page continues by itself; you do not need to do anything.' })])]));
+        var iv = setInterval(function () { systemAnswers().then(function (c) { if (c === true) { clearInterval(iv); location.reload(); } }); }, 8000);
+      }); }, 3000);
+    });
+  }
+
   // ---------------- boot ----------------
   var lastPage = null, lastUrl = null;
   function onRoute() {
@@ -2130,6 +2151,7 @@
     applyTheme();
     build();
     loadingHint();
+    startingNotice();
     brandAll();
     fetch('/vipers-assets/site.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
