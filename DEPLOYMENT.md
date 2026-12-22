@@ -110,38 +110,5 @@ Notes for non-Google servers: the AI key comes from `AI_API_KEY` in `/opt/vipers
 
 ## (C) Offline on-site install (no internet at the facility)
 
-1. **Before travelling**, on a connected machine with Docker (e.g. the Hetzner server), save all images to a USB disk:
-   ```bash
-   cd /opt/vipers/bahmni-docker/bahmni-lite
-   vipers dc config --images | sort -u > images.txt   # includes vipers/caddy and vipers/addons
-   docker save $(cat images.txt) | gzip > /media/usb/vipers-images.tar.gz   # ~5-6 GB
-   # Bahmni from its clean release files only: never copy the configured checkout - it holds this server's generated
-   # .env.vipers (database and owner passwords). The hospital server generates its own passwords (02-configure.sh).
-   git -C /opt/vipers/bahmni-docker archive --format=tar.gz -o /media/usb/bahmni-docker.tar.gz HEAD
-   tar -czf /media/usb/vipers-hospital-deploy.tar.gz -C /root vipers-hospital-deploy   # the kit holds no secrets
-   cp -r /opt/vipers/edge/media /media/usb/vipers-media      # background clips, photos, fonts (13-media.sh); ~10 MB
-   # check: nothing generated or secret may be on the disk - this must print nothing
-   tar -tzf /media/usb/bahmni-docker.tar.gz | grep -E '\.env\.vipers|secrets|\.tmp$'
-   tar -tzf /media/usb/vipers-hospital-deploy.tar.gz | grep -E '\.env\.vipers|/secrets/|addons\.env|vipers\.env'
-   ```
-   Also copy the Ubuntu Docker `.deb` packages if the site server has no internet (`apt-get download docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin`).
-   (A kit made earlier by copying the configured checkout contains that source server's passwords: treat them as exposed and change them there.)
-2. **At the site:** `docker load < vipers-images.tar.gz`; unpack `bahmni-docker.tar.gz` into `/opt/vipers/bahmni-docker` and the kit into `/root`; copy `vipers-media` to `/opt/vipers/edge/media`; then follow (B) **skipping** `01b-get-bahmni.sh`, `13-media.sh` (the media are already there), `12-daily-wipe.sh` (public demo only - never on a hospital server) and the image builds.
-3. **HTTPS on a LAN:** Let's Encrypt needs the internet. In `edge/Caddyfile`, add `tls internal` inside the two site blocks and use a local name (e.g. `DEMO_HOSTS=vipers.local`), or terminate TLS on the hospital's own certificate.
-4. Set `GATE_ENABLED=false` (`GATE_ENABLED=false bash 03-edge.sh`); the tester gate is only for the public demo.
-5. AI: `AI_ENABLED=false` (the default when no key or Google Cloud is present). Help, tips, walkthrough and `/vipers-assets/help.html` work offline.
-6. Run `05-demo-accounts.sh` with `KEEP_VISITS_OPEN=0` (or skip it) so OpenMRS keeps closing stale visits, and don't install `09-expiry.sh`.
-7. **Production switch - before anyone uses the system** (one-way, every step verified):
-   ```bash
-   HOSPITAL="Name of the hospital" bash /opt/vipers/scripts/production-mode.sh
-   ```
-   It marks the server as production, after which the 15-minute guard only restarts stopped services and never
-   recreates demo logins or the demo password policy. It also retires every public demo account (and proves that no
-   demo or default password signs in), sets the production password policy, switches the demo schedules off and the
-   nightly backup on, and hides the role cards. Replacing accounts by hand is **not** enough: without this switch the
-   guard restores the demo accounts within 15 minutes.
-8. **Named staff accounts:** create one per person (Admin > Users) with only the roles they need. Then confirm the switch
-   holds: `systemctl start vipers-guard.service`, wait for it to finish, sign in with a named clinical and a named billing
-   account (both must work) and with a former demo account such as `demo.doctor` (must be refused), and check
-   `systemctl list-timers vipers-backup.timer` shows the next nightly backup.
-9. Fonts, background videos and photos are served by the server itself (`/vipers-media/`, Inter + Plus Jakarta Sans), so the look is identical offline. (Bahmni's own IBM Plex request to a CDN simply fails offline; the VIPERS fonts replace it everywhere.)
+One package, one command: see [docs/OFFLINE-INSTALL.md](docs/OFFLINE-INSTALL.md). Build the package on the online server with
+`sudo bash /opt/vipers/scripts/offline-pack.sh`. It replaces the manual list that stood here until 22 December 2026.

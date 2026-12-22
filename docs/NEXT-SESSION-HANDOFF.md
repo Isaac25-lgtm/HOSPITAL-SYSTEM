@@ -26,7 +26,8 @@ Hospitals will later run it offline on their own network.
 | 5b | Audit 4: items per visit and reconciliation | Done, verified live (`journey-multi.sh 2`: every suite and total passed) |
 | 6 | Audit 7: older tests must fail on missing outcomes | Done; one rare server error still open, see section 4 |
 | 7 | Full run of every suite | Done, see section 4 |
-| - | Audit 6: offline install, off-site backup, restore proof | **Parked by the owner (12 Dec 2026). Do not start.** |
+| 8 | Fresh walk through every section in a real browser (22 Dec) | Done, see section 4b |
+| 9 | Audit 6: offline install, second backup, restore | **Built, not yet proven on a clean server** (unparked by the owner 22 Dec), see section 4c |
 
 ## 3. Billing
 
@@ -106,6 +107,37 @@ Proof: `visitor-clear-check.sh` (two visitors, every database and total compared
 
 The full reset is the owner's: `.\vipers.ps1 reset-demo` (everyone's entries go; about 5 minutes offline).
 
+## 4b. Found by hand on 22 December, fixed and live
+
+| Found | Fix |
+|---|---|
+| A medicine could be prescribed to a patient allergic to it, without a word | Warning in the form and a question at Done (`ALLERGY_GROUPS` in `vipers.js`; `unit-allergy.js`, `wf-consult-safety.js`). Name-based reminder, not a drug database: a clinician should review the groups |
+| 03/04 typed for 3 April was stored as 4 March | `default_dateFormat` was never set (`clinic-policy.sh`); the appointment form is patched (`appointments-dates.py`) |
+| Temperature in Fahrenheit without limits: 37 was accepted | Celsius, 25 to 45; stored readings converted (`clinic-policy.sh`) |
+| Billing ran on India time: from 21:30 invoices got tomorrow's date | `crater-policy.sh` |
+| Lab Entry showed "Bahmni" and no Log out to anyone who had opened it before | Its background worker served an old saved page; replaced by `lab-sw.js` (`wf-lab-worker.js`). Fresh test browsers can not see this kind of fault |
+| Home or Log out threw away a half-entered consultation or registration | Asks first (`unsaved()` in `vipers.js`) |
+| Names like Ng'ang'a refused; phone number demanded; Indian address fields and districts | `07-branding.sh`, `clinic-policy.sh`, `uganda-districts.tsv` |
+| Biostatistics without Log out; Reports drop-downs cut in half; raw key on Admin | `vipers.js`, `vipers.css` |
+| A hospital's live server would have said DEMO ENVIRONMENT | `liveSite()` in `vipers.js` (not yet seen on a live server) |
+| Reconfiguring a server would have dropped the billing guard (an old second copy of the compose file) | One copy only; `02-configure.sh` refuses a file without the guard |
+
+The demo's history ends on 11 December because nobody has used it since; Biostatistics therefore opens on zeros. A full reset
+(`.\vipers.ps1 reset-demo`) moves the history to end yesterday. It also removes what testers entered, so it is the owner's decision.
+
+## 4c. Offline installation
+
+- `offline-pack.sh` on the demo server builds `/opt/vipers/offline/vipers-offline-<version>` (2.8 GB): images, Ubuntu packages, kit,
+  checksums. It refuses to finish if a password is inside. **Rebuild it after every change.**
+- `install-offline.sh` (in the package as `install.sh`) installs everything with one command; guide: [OFFLINE-INSTALL.md](OFFLINE-INSTALL.md).
+- `lan.sh`: names, numbers and this server's own certificate authority. `staff.sh` (`vipers-staff`): staff accounts, because the web
+  can not change accounts. `backup-copy.sh` / `restore-copy.sh`: encrypted second copy and bringing it back.
+- Checked so far: syntax, setup checks, the certificate's limits and the encryption in scratch files. **Not yet run: the installer,
+  `lan.sh`, `staff.sh`, the backup copy and the restore.** They need a clean Ubuntu 24.04 server without internet (4 cores, 16 GB);
+  do not try them on the demo server.
+- Test plan: install; staff account signs in and records a visit and a bill; second copy; power off and on; install a second time
+  and restore the copy there; compare patients, documents and balances; `lan.sh set` with another number.
+
 ## 5. How to work
 
 - **Nothing is installed, cloned or built on the owner's PC.** It only sends commands; everything runs on the VM.
@@ -134,7 +166,7 @@ servers. If the repository becomes private, the server needs a read-only deploy 
 
 ## 6. Owner's rules
 
-- Online testing first; offline later. No scheduled wipe: Reset demo only, keep the six-month synthetic history.
+- Offline installation is the active work since 22 Dec. No scheduled wipe: Reset demo only, keep the six-month synthetic history.
 - Ask Vipers AI is always visible with its label. Biostatistics stays live (about 20 seconds) with the custom period.
 - Write tests only on fictional patients (family names starting Wftest or Mobtest). No heavy test runs while the owner is demonstrating.
 - Never show or copy `/opt/vipers/secrets`. Never put a key or password in a file, log or report.
@@ -143,7 +175,7 @@ servers. If the repository becomes private, the server needs a read-only deploy 
 
 ## 7. Waiting for the owner
 
-- **Change the two owner passwords** (OpenMRS `superman`, Crater owner). They were visible in the server's process list while
+- The two owner passwords (OpenMRS `superman`, Crater owner) should be changed; the owner said "for now no password" (22 Dec): do not keep asking. They were visible in the server's process list while
   tests ran, and appeared once in a Claude session on 12 Dec. They are not in this repository.
 - The public repository shows the owner's email and a billing account number (`CLEANUP.md`, `CLOUD_COSTS.md`, commit
   authors). Simplest fix: make the repository private. The owner said "later".
