@@ -22,7 +22,9 @@ async function browser(viewport = { width: 1366, height: 768 }) {
   // a hospital has no internet: no page may ask for anything outside its own server (run-test.sh fails on OUTSIDE)
   if (process.env.LAN) {
     const own = new Set([process.env.IP, ...(process.env.HOSTMAP || '').split(',').map(x => x.split('=')[0])]), told = new Set();
-    ctx.on('request', r => { let u; try { u = new URL(r.url()); } catch { return; } if (!/^(https?|wss?):$/.test(u.protocol) || own.has(u.hostname) || told.has(u.hostname)) return; told.add(u.hostname); console.log(`OUTSIDE | ${u.hostname}${u.pathname.slice(0, 60)} | asked for by ${page.url().slice(0, 120)}`); });
+    // (a request the page's own rule blocks never leaves the computer: the tool reports it as failed with "csp")
+    const left = r => { let u; try { u = new URL(r.url()); } catch { return; } if (!/^(https?|wss?):$/.test(u.protocol) || own.has(u.hostname) || told.has(u.hostname)) return; told.add(u.hostname); console.log(`OUTSIDE | ${u.hostname}${u.pathname.slice(0, 60)} | asked for by ${page.url().slice(0, 120)}`); };
+    ctx.on('response', r => left(r.request())); ctx.on('requestfailed', r => { if (!/csp/i.test((r.failure() || {}).errorText || '')) left(r); });
   }
   const errors = [];
   page.on('pageerror', e => { errors.push('pageerror: ' + e.message); console.log('PAGEERROR | ' + e.message.split('\n')[0].slice(0, 200)); });

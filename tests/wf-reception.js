@@ -65,7 +65,7 @@ const letters = n => [...String(n)].map(d => 'abcdefghij'[d]).join('');
     ok('Start OPD visit', true);
     await shot(page, 'wf-rec-5-visit');
   } catch (e) {
-    ok('Unexpected error', false, e.message.split('\n')[0]);
+    ok('Unexpected error', false, e.message.replace(/\s+/g, ' ').slice(0, 700)); await shot(page, 'wf-rec-error').catch(() => {});
     await shot(page, 'wf-rec-fail');
   }
   console.log('ERRORS', errors.slice(0, 6).join(' || '));

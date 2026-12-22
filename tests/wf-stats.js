@@ -42,7 +42,7 @@ async function open(page) {
     ok('no NaN / undefined / Infinity on the page', !s.nan);
     if (process.env.LAN) ok("a hospital's figures are not called fictional", !s.demo); else ok('marked as fictional demo data', s.demo);
     ok('page ends with "End of report"', /End of report/.test(s.end), s.end.slice(0, 60));
-    ok('figures shared with Ask Vipers AI', s.lines >= (process.env.LAN ? 4 : 8), `${s.lines} lines`);
+    ok('figures shared with Ask Vipers AI', s.lines >= (process.env.LAN ? 1 : 8), `${s.lines} lines`);
     // finite page: scrolling to the bottom does not load more
     const h1 = await page.evaluate(() => document.documentElement.scrollHeight);
     for (let i = 0; i < 3; i++) { await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(800); }

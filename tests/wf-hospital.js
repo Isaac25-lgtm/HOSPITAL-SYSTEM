@@ -6,7 +6,7 @@ const IP = process.env.IP, NAME = (process.env.HOSPITAL || '').replace(/_/g, ' '
 console.log('EXPECT_ERRORS refused sign-ins are part of this test');
 (async () => {
   const { b, page } = await browser({ width: 1366, height: 860 }); const words = () => page.evaluate(() => document.body.innerText);
-  const outside = new Set(); page.on('request', r => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !['vipers.local', 'vipers-billing.local', IP].includes(u.hostname)) outside.add(u.hostname); });
+  const outside = new Set(); const left = r => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !['vipers.local', 'vipers-billing.local', IP].includes(u.hostname)) outside.add(u.hostname); }; page.on('response', r => left(r.request())); page.on('requestfailed', r => { if (!/csp/i.test((r.failure() || {}).errorText || '')) left(r); });
   try {
     await page.goto(`http://${IP}/setup/`); const t = await words();
     ok('the page for setting up a computer opens without a certificate', /Set up this computer/.test(t) && t.includes(H) && t.includes(`https://${IP}`) && /([0-9A-F]{2}:){31}[0-9A-F]{2}/.test(t)); await shot(page, 'hospital-setup');
