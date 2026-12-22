@@ -71,7 +71,7 @@
 		Strict-Transport-Security "{$HSTS:max-age=31536000}"
 		Referrer-Policy "same-origin"
 		# fonts only from this server: some screens name a font site on the internet, and without internet their text waits for it
-		?Content-Security-Policy "font-src 'self' data:"
+		Content-Security-Policy "upgrade-insecure-requests; font-src 'self' data:"
 	}
 	handle /vipers-gate* {
 		reverse_proxy vipers-addons:8080
