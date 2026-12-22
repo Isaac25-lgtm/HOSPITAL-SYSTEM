@@ -103,6 +103,8 @@ if [ -n "$BACKUP_BUCKET" ]; then
   gcloud storage cp -r "$W" "$BACKUP_BUCKET/$(hostname)/" >/dev/null && echo "off-site copy: $BACKUP_BUCKET/$(hostname)/$(basename "$W")" \
     || { echo "OFF-SITE COPY FAILED (local backup is complete)"; exit 2; }
 fi
+# second copy on another disk or network folder (backup-copy.sh setup)
+SECOND=0; if grep -qs '^BACKUP_DIR=' /opt/vipers/secrets/backup.env; then bash "$(dirname "$0")/backup-copy.sh" copy "$W" || SECOND=2; fi
 # Prune old immutable generations only when no current pointer references them.
 while IFS= read -r -d '' old; do
   used=0
@@ -111,3 +113,4 @@ while IFS= read -r -d '' old; do
 done < <(find "$B/.versions" -mindepth 1 -maxdepth 1 -type d -mtime +14 -print0)
 ls -la "$W"
 echo "backup '$NAME' complete"
+exit $SECOND

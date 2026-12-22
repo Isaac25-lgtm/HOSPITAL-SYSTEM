@@ -4,12 +4,14 @@
  * network, so nothing is lost by not saving pages in the browser. */
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
+  var stale = false;
   e.waitUntil(caches.keys().then(function (names) {
-    var old = names.filter(function (n) { return /^omrs-|workbox|precache/i.test(n); });
-    return Promise.all(old.map(function (n) { return caches.delete(n); })).then(function () { return self.clients.claim(); }).then(function () {
-      if (!old.length) return;
-      return self.clients.matchAll({ type: 'window' }).then(function (cs) { return Promise.all(cs.map(function (c) { return c.navigate(c.url).catch(function () {}); })); });
-    });
+    var old = names.filter(function (n) { return /^omrs-|workbox|precache/i.test(n); }); stale = old.length > 0;
+    return Promise.all(old.map(function (n) { return caches.delete(n); }));
+  }).then(function () { return self.clients.claim(); }).then(function () {
+    if (!stale) return;
+    // NOT waited for: the reload itself waits until this worker is active, so waiting here would hang the page for ever
+    self.clients.matchAll({ type: 'window' }).then(function (cs) { cs.forEach(function (c) { c.navigate(c.url).catch(function () {}); }); });
   }));
 });
 /* the page sends its worker messages and waits for an answer */

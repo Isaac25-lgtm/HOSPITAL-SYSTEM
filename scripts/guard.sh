@@ -41,7 +41,8 @@ else
 fi
 
 # DNS switch-over (one-time): demo./billing.motionimprints.tech -> this server
-IP=$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)
+[ -f /opt/vipers/edge/lan.env ] && exit 0      # a hospital's own network: no internet names
+IP=$(curl -s -m 5 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)
 if ! grep -q 'demo.motionimprints.tech' /opt/vipers/edge/edge.env && \
    [ "$(getent ahostsv4 demo.motionimprints.tech | awk 'NR==1{print $1}')" = "$IP" ] && \
    [ "$(getent ahostsv4 billing.motionimprints.tech | awk 'NR==1{print $1}')" = "$IP" ]; then

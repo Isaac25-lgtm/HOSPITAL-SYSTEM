@@ -11,7 +11,7 @@ set -euo pipefail
 # (a caller that already holds the lock, e.g. the guard, exports VIPERS_OPS_LOCK_HELD=1)
 [ "${VIPERS_OPS_LOCK_HELD:-}" = 1 ] || { exec 9>"${VIPERS_OPS_LOCK:-/run/vipers-ops.lock}"; flock -w 600 9 || { echo "another maintenance job is running"; exit 1; }; export VIPERS_OPS_LOCK_HELD=1; }
 # a server switched to production mode (scripts/production-mode.sh) never runs demo tooling
-[ "$(cat "${VIPERS_PROFILE_FILE:-/opt/vipers/profile}" 2>/dev/null)" = production ] && { echo "refusing: production server (no demo accounts, demo reset or demo expiry)"; exit 1; }
+[ "$(cat "${VIPERS_PROFILE_FILE:-/opt/vipers/profile}" 2>/dev/null)" = production ] && [ "${VIPERS_RESTORE_HOSPITAL:-}" != 1 ] && { echo "refusing: production server (no demo accounts, demo reset or demo expiry)"; exit 1; }
 source /opt/vipers/secrets/vipers.env
 NAME="${1:-baseline}"
 [[ "$NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo 'invalid backup name'; exit 1; }
@@ -41,7 +41,7 @@ trap - ERR
 # starts on an empty "today" (no-op for a database without demo history; done while OpenMRS and billing are stopped)
 # (each database moves in one transaction with its own anchor; a failure is reported as an incomplete restore below,
 # after the services are back, so the next reset - which restores the saved copy again - starts from a clean state)
-RF=0; python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
+RF=0; [ "${VIPERS_RESTORE_HOSPITAL:-}" = 1 ] || python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
 vipers up >/dev/null
 # the web proxies (Bahmni's and Crater's nginx) were not stopped and still hold the internal addresses they resolved when
 # they started; the services restarted above may have new ones (found by the 29 Oct restore drill: /openmrs reached
@@ -58,6 +58,7 @@ curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/bahmni/terminologies/c
 curl "${W[@]}" "https://127.0.0.1:8443/openmrs/ws/rest/v1/patient?q=test&v=default" || true
 if curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "ready: OpenMRS answering"
   # the restored database carries the roles it was saved with: apply ours before anyone uses the demo (the guard would only within 15 minutes)
+  [ "${VIPERS_RESTORE_HOSPITAL:-}" = 1 ] && exit 0      # (restore-copy.sh does the rest for a hospital)
   bash "$(dirname "$0")/clinic-policy.sh" || echo "WARNING: clinic settings not applied; the guard retries within 15 minutes"
   QUIET=1 VIPERS_OPS_LOCK_HELD=1 bash "$(dirname "$0")/05-demo-accounts.sh" || echo "WARNING: demo roles not re-applied; the guard retries within 15 minutes"
   [ "$RF" = 0 ] || { echo "RESTORE INCOMPLETE: '$NAME' restored and running, but the demo history dates were not rolled forward"; exit 1; }

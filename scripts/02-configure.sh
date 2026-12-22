@@ -5,6 +5,8 @@ source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 SD="$(cd "$(dirname "$0")" && pwd)"   # this script's folder, resolved before any cd
 umask 077                              # secret-bearing files are private from the moment they are created
 
+# a hospital's own network: names and number chosen by the installer (lan.sh); nothing is looked up on the internet
+LAN=/opt/vipers/edge/lan.env; if [ -f "$LAN" ]; then source "$LAN"; PUBLIC_IP=$LAN_IP; BILLING_HOST=$LAN_BILLING; fi
 # public IP: given, else this Google Cloud VM's external IP (metadata server)
 PUBLIC_IP="${PUBLIC_IP:-$(curl -s -m 3 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)}"
 [ -n "$PUBLIC_IP" ] || { echo "ABORT: set PUBLIC_IP (no Google Cloud metadata server here)" >&2; exit 1; }
@@ -69,7 +71,8 @@ setv CRATER_COMPANY_NAME "\"VIPERS HOSPITAL\""
 setv CRATER_COMPANY_SLUG vipers-hospital
 setv CRATER_COUNTRY_ID 227                          # Uganda
 setv CRATER_APP_URL "https://$BILLING_HOST"
-setv CRATER_SANCTUM_STATEFUL_DOMAINS "billing.motionimprints.tech,billing.$SSLIP"
+if [ -f "$LAN" ]; then setv CRATER_SANCTUM_STATEFUL_DOMAINS "$LAN_BILLING,$LAN_IP:9443"
+else setv CRATER_SANCTUM_STATEFUL_DOMAINS "billing.motionimprints.tech,billing.$SSLIP"; fi
 setv CRATER_SESSION_DOMAIN null   # host-only cookie: works on both the real and the fallback hostname
 # the reports service password is created by 04-harden.sh; keep it on every regeneration (DNS switch, trial first boot)
 # (not created yet on a fresh install: an absent entry is fine, it must not abort the script under set -e)

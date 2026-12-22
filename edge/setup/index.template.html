@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Set up this computer - VIPERS HOSPITAL</title>
+<style>
+body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Roboto,Arial,sans-serif;color:#10242f;background:#eef4f4}
+main{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:26px 0 8px}
+.card{background:#fff;border:1px solid #d5e2e1;border-radius:16px;padding:18px 20px;margin:16px 0}
+a.big{display:inline-block;background:#0f766e;color:#fff;text-decoration:none;font-weight:600;border-radius:12px;padding:12px 20px;margin:6px 8px 6px 0}
+a.alt{background:#1a3352}code{background:#eef4f4;border-radius:6px;padding:2px 6px;word-break:break-all}
+summary{cursor:pointer;font-weight:600;padding:8px 0}li{margin:6px 0}
+</style></head><body><main>
+<h1>Set up this computer</h1>
+<p>Do this once on every computer and phone that uses the hospital system. It tells the device to trust the hospital's own server.</p>
+<div class="card"><h2 style="margin-top:0">1. Download the certificate</h2><a class="big" href="/vipers-ca.crt">Download</a>
+<p>It is valid only for this hospital's server, not for any website.</p></div>
+<div class="card"><h2 style="margin-top:0">2. Install it</h2>
+<details open><summary>Windows</summary><ol><li>Open the downloaded file <b>vipers-ca.crt</b> and choose <b>Install Certificate</b>.</li><li>Choose <b>Local Machine</b> (or <b>Current User</b> without administrator rights), then <b>Next</b>.</li><li>Choose <b>Place all certificates in the following store</b>, <b>Browse</b>, <b>Trusted Root Certification Authorities</b>, <b>OK</b>, <b>Next</b>, <b>Finish</b>.</li><li>Close the browser completely and open it again.</li></ol></details>
+<details><summary>Android phone or tablet</summary><ol><li>Open <b>Settings</b> and search for <b>CA certificate</b>.</li><li>Choose <b>Install anyway</b> and pick <b>vipers-ca.crt</b>.</li></ol></details>
+<details><summary>iPhone or iPad</summary><ol><li>Allow the profile to download, then open <b>Settings &gt; Profile Downloaded</b> and install it.</li><li>Open <b>Settings &gt; General &gt; About &gt; Certificate Trust Settings</b> and switch it on.</li></ol></details>
+<details><summary>Linux</summary><p><code>sudo cp vipers-ca.crt /usr/local/share/ca-certificates/ &amp;&amp; sudo update-ca-certificates</code>. In Chrome also: Settings &gt; Privacy &gt; Security &gt; Manage certificates &gt; Authorities.</p></details>
+<p>To be sure it is the right one, compare its SHA-256 fingerprint with the installation sheet:<br><code>__FP__</code></p></div>
+<div class="card"><h2 style="margin-top:0">3. Open the hospital system</h2>
+<a class="big" href="https://__HOST__/">https://__HOST__</a><a class="big alt" href="https://__IP__/">https://__IP__</a>
+<p>If the first address does not open, use the second. Save the one that works as a bookmark.</p></div>
+</main></body></html>

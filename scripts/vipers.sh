@@ -5,6 +5,7 @@ set -euo pipefail
 cd /opt/vipers/bahmni-docker/bahmni-lite
 DC=(docker compose --env-file .env.vipers -f docker-compose.yml -f docker-compose.vipers.yml)
 [ -f docker-compose.edge.yml ] && DC+=(-f docker-compose.edge.yml)
+[ -f docker-compose.lan.yml ] && DC+=(-f docker-compose.lan.yml)      # a hospital's own network (lan.sh)
 
 case "${1:-ps}" in
   up)      # refuse to start with a missing or wrong-type mount source (Docker would silently create a directory)

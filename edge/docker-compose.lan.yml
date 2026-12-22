@@ -1,0 +1,9 @@
+# Only on a hospital's own network (lan.sh copies it into place).
+services:
+  caddy:
+    ports:
+      - "9443:9443"        # Billing when people use the server's number instead of its name
+    volumes:
+      - /opt/vipers/secrets/lan-ca:/ca:ro
+      - /opt/vipers/edge/ca-public:/ca-public:ro
+      - /opt/vipers/edge/setup:/srv/setup:ro

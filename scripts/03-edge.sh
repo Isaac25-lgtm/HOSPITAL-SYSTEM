@@ -2,6 +2,7 @@
 # Install the VIPERS edge (Caddy HTTPS + vipers-addons) from /tmp/edge.tgz into /opt/vipers/edge and start it.
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 
+LAN=/opt/vipers/edge/lan.env; if [ -f "$LAN" ]; then source "$LAN"; PUBLIC_IP=$LAN_IP; fi    # a hospital's own network (lan.sh)
 # public IP: given, else this Google Cloud VM's external IP (metadata server)
 IP="${PUBLIC_IP:-$(curl -s -m 3 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || true)}"
 [ -n "$IP" ] || { echo "ABORT: set PUBLIC_IP (no Google Cloud metadata server here)" >&2; exit 1; }
@@ -12,15 +13,19 @@ mkdir -p /opt/vipers/edge
 # new edge files only when a package was uploaded; otherwise reuse what is installed
 [ -f /tmp/edge.tgz ] && tar -xzf /tmp/edge.tgz -C /opt/vipers/edge
 find /opt/vipers/edge -type f \( -name '*.js' -o -name '*.json' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name 'Caddyfile' -o -name '*.yml' -o -name 'Dockerfile' \) -exec sed -i 's/\r$//' {} +
+[ -f "$LAN" ] && [ -s /opt/vipers/edge/Caddyfile.new ] && mv -f /opt/vipers/edge/Caddyfile.new /opt/vipers/edge/Caddyfile.online
 cp /opt/vipers/edge/docker-compose.edge.yml /opt/vipers/bahmni-docker/bahmni-lite/docker-compose.edge.yml
 
 # Hostnames: always serve the sslip.io fallback; add the real domain once its DNS points here.
 resolves() { [ "$(getent ahostsv4 "$1" | awk 'NR==1{print $1}')" = "$IP" ]; }
 DEMO_HOSTS="demo.$SSLIP"; BILLING_HOSTS="billing.$SSLIP"
+if [ -f "$LAN" ]; then DEMO_HOSTS="$LAN_HOST, $LAN_IP"; BILLING_HOSTS="$LAN_BILLING, $LAN_IP:9443"
+else
 resolves "demo.$DOMAIN" && DEMO_HOSTS="demo.$DOMAIN, $DEMO_HOSTS"
 resolves "billing.$DOMAIN" && BILLING_HOSTS="billing.$DOMAIN, $BILLING_HOSTS"
+fi
 # AI key source: Secret Manager on Google Cloud; elsewhere AI_API_KEY in secrets/addons.env (or AI off)
-GCP_PROJECT=$(curl -s -m 2 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/project-id 2>/dev/null || true)
+[ -f "$LAN" ] && GCP_PROJECT="" || GCP_PROJECT=$(curl -s -m 2 -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/project/project-id 2>/dev/null || true)
 AI_KEY_LINE=""; AI_ON=false
 if [ -n "$GCP_PROJECT" ]; then AI_KEY_LINE="AI_GCP_SECRET=projects/$GCP_PROJECT/secrets/deepseek-api-key"; AI_ON=true
 elif grep -q '^AI_API_KEY=.' /opt/vipers/secrets/addons.env 2>/dev/null; then AI_ON=true; fi
@@ -51,6 +56,7 @@ AI_MAX_OUTPUT_TOKENS=600
 GATE_ENABLED=${GATE_ENABLED:-false}
 GATE_DAYS=14
 EOF
+[ -f "$LAN" ] && printf 'LAN_IP=%s\nHOST_PAIRS=%s=%s,%s=%s:9443\nHSTS=max-age=0\n' "$LAN_IP" "$LAN_HOST" "$LAN_BILLING" "$LAN_IP" "$LAN_IP" >> /opt/vipers/edge/edge.env
 [ -n "$KEEP" ] && printf '%s\n' "$KEEP" >> /opt/vipers/edge/edge.env
 echo "edge hosts: $DEMO_HOSTS | $BILLING_HOSTS"
 
@@ -64,7 +70,13 @@ if [ ! -f /opt/vipers/secrets/addons.env ]; then
 fi
 
 cd /opt/vipers/bahmni-docker/bahmni-lite
-vipers dc build --quiet caddy vipers-addons
+if [ -f "$LAN" ]; then
+  # own certificates, port 9443 for Billing by number, the setup page; the web programs come ready-made in the package
+  python3 "$(dirname "$0")/lan-edge.py" < /opt/vipers/edge/Caddyfile.online > /opt/vipers/edge/Caddyfile.tmp && cat /opt/vipers/edge/Caddyfile.tmp > /opt/vipers/edge/Caddyfile; rm -f /opt/vipers/edge/Caddyfile.tmp
+  cp /opt/vipers/edge/docker-compose.lan.yml docker-compose.lan.yml
+fi
+if docker image inspect vipers/caddy:1 vipers/addons:1 > /dev/null 2>&1 && [ -f "$LAN" ]; then echo "web programs: from the package"
+else vipers dc build --quiet caddy vipers-addons; fi
 # the add-ons service runs as uid 1000 (node); make sure its usage/ceiling file is writable
 docker volume create bahmni-lite_addons-data >/dev/null
 docker run --rm -v bahmni-lite_addons-data:/data alpine:3 chown -R 1000:1000 /data

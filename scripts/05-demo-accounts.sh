@@ -97,6 +97,7 @@ for r in "VIPERS Receptionist" "VIPERS Doctor" "VIPERS Lab Technician" "VIPERS C
 done
 
 # ---- users ----
+[ "${ROLES_ONLY:-0}" = 1 ] && { say "roles ready (no demo accounts)"; exit 0; }      # hospital installation: staff.sh makes the accounts
 user() {  # user USERNAME PASSWORD GIVEN FAMILY GENDER ROLE
   local un="$1" pw="$2" gn="$3" fn="$4" g="$5" rl="$6"
   local rj; rj=$(jq -nc --arg r "$(ruuid "$rl")" '[$r]')

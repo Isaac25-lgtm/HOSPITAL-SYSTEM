@@ -1615,6 +1615,7 @@
     var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info') : null;
     if (old) u = old;
     if (!u && /^\/vipers-stats/.test(location.pathname)) u = document.querySelector('.bs-home');
+    if (!u && /^\/lab(\/|$)/.test(location.pathname)) u = document.querySelector('header button[name="Users"]');
     var q = u && u.getBoundingClientRect();
     if (!q || q.width < 2 || q.top > 80) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
     if (!btn) {
