@@ -41,7 +41,10 @@ trap - ERR
 # starts on an empty "today" (no-op for a database without demo history; done while OpenMRS and billing are stopped)
 # (each database moves in one transaction with its own anchor; a failure is reported as an incomplete restore below,
 # after the services are back, so the next reset - which restores the saved copy again - starts from a clean state)
-RF=0; [ "${VIPERS_RESTORE_HOSPITAL:-}" = 1 ] || python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
+if [ "${VIPERS_RESTORE_HOSPITAL:-}" = 1 ]; then RF=0      # a hospital's real records keep their dates
+else
+RF=0; python3 "$(dirname "$0")/demo-history.py" roll-forward || RF=1
+fi
 vipers up >/dev/null
 # the web proxies (Bahmni's and Crater's nginx) were not stopped and still hold the internal addresses they resolved when
 # they started; the services restarted above may have new ones (found by the 29 Oct restore drill: /openmrs reached

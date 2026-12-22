@@ -18,7 +18,7 @@ const rnd = () => [...Array(6)].map(() => String.fromCharCode(97 + Math.random()
     ok('leaving a half-filled registration asks first', await page.locator('.vp-unsaved').isVisible().catch(() => false) && /patient\/new/.test(page.url()));
     await page.locator('.vp-unsaved .vp-primary').click();
     ok('"Stay here" keeps what was typed', await page.inputValue('#last-name') === last);
-    await page.locator('#gender, [id*=gender]').locator('visible=true').first().click(); await page.locator('[role=option]:has-text("Female")').first().click();
+    await page.locator('button[id$="-toggle-button"]', { hasText: 'Select' }).first().click(); await page.locator('[role=option]:has-text("Female")').first().click();
     const dob = page.locator('input[placeholder*="yyyy" i]').first(); ok('dates are asked day first', /^dd\/mm\/yyyy$/i.test(await dob.getAttribute('placeholder')), await dob.getAttribute('placeholder'));
     await dob.click(); await page.keyboard.type('03/04/1990', { delay: 40 }); await page.keyboard.press('Tab'); await page.keyboard.press('Escape');
     await page.locator('button:has-text("Start OPD visit")').first().click();
