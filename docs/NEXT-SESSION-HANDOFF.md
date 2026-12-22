@@ -27,7 +27,7 @@ Hospitals will later run it offline on their own network.
 | 6 | Audit 7: older tests must fail on missing outcomes | Done; one rare server error still open, see section 4 |
 | 7 | Full run of every suite | Done, see section 4 |
 | 8 | Fresh walk through every section in a real browser (22 Dec) | Done, see section 4b |
-| 9 | Audit 6: offline install, second backup, restore | **Built, not yet proven on a clean server** (unparked by the owner 22 Dec), see section 4c |
+| 9 | Audit 6: offline install, second backup, restore | Done, proven on a clean server without internet (22 Dec), see section 4c |
 
 ## 3. Billing
 
@@ -147,7 +147,19 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
   BILLING=https://vipers-billing.local HOSPITAL=Name_with_underscores STAFF='{"demo.doctor":["user","password"],...}'`.
   `wf-hospital.js` is the acceptance test of an installation. With `LAN=1` any request to the internet fails the suite (`OUTSIDE`).
 - Rare error 500 at sign-in: cause found (a sign-out in the same instant wipes a temporary permission OpenMRS needs). The edge asks
-  once more; `wf-session-race.js` proves it (39 errors in 720 before, none after).
+  the sign-in page's two questions once more; `wf-session-race.js` proves it (22 to 39 errors in 720 before, none after). Other
+  questions asked in the very instant of a sign-out can still get that error.
+- **Clean installation:** 13 minutes, no stops, no demo accounts, no internet.
+- **A lost hospital brought back** on the clean server from its encrypted copy: 7 to 9 minutes, all figures as before, staff sign in
+  with their own passwords. The first try showed two faults that the figures did not: reports answered 500 (the records carry the
+  reports account's password of the old server) and stored documents 502 (the documents service kept OpenMRS's old internal address).
+  `reset-demo.sh` repairs both for every restore, `services_ok` in `auth-check.sh` checks both in the restore, installer, update and
+  `vipers health`, and the guard repairs the documents service by itself.
+- **Update of a hospital in use:** 1 to 2 minutes, records the same. **A package that does not work** (planted fault in the web
+  server's settings): refused after 5 minutes, old version back 1 minute later, records the same.
+- After a restore from a copy made before 22 Dec the first `--update` asks for the hospital's name and address once.
+- Another number for the server (`lan.sh set --ip`) and back: works, the certificate covers both.
+- Not tried: `--training`; a real power cut in the middle of an update; a real USB disk and a hospital's own router.
 
 ## 5. How to work
 
@@ -190,4 +202,3 @@ servers. If the repository becomes private, the server needs a read-only deploy 
   tests ran, and appeared once in a Claude session on 12 Dec. They are not in this repository.
 - The public repository shows the owner's email and a billing account number (`CLEANUP.md`, `CLOUD_COSTS.md`, commit
   authors). Simplest fix: make the repository private. The owner said "later".
-- A restore test on a separate clean server costs a little money and needs approval (part of the parked phase).
