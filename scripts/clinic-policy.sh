@@ -30,7 +30,7 @@ if [ "$(O "select count(*) from address_hierarchy_level where name in ('State','
 fi
 # only the release's own sample list is replaced (it is recognised by its contents), never a list the hospital made
 if [ "$(O "select count(*) from address_hierarchy_entry where name in ('ADILABAD','DIBRUGARH','Disneyland')")" = 3 ] && [ -s "$H/uganda-districts.tsv" ]; then
-  { echo "set foreign_key_checks=0; delete from address_to_entry_map; delete from address_hierarchy_entry; set foreign_key_checks=1;"
+  { echo "set foreign_key_checks=0; delete from address_hierarchy_entry; set foreign_key_checks=1;"
     echo "select address_hierarchy_level_id into @r from address_hierarchy_level where address_field='STATE_PROVINCE'; select address_hierarchy_level_id into @d from address_hierarchy_level where address_field='COUNTY_DISTRICT';"
     cut -f1 "$H/uganda-districts.tsv" | sort -u | while read -r r; do echo "insert into address_hierarchy_entry (name,level_id,uuid) values ('$r',@r,uuid());"; done
     while IFS=$'\t' read -r r d; do echo "insert into address_hierarchy_entry (name,level_id,parent_id,uuid) select '$d',@d,address_hierarchy_entry_id,uuid() from address_hierarchy_entry where name='$r' and level_id=@r;"; done < "$H/uganda-districts.tsv"
