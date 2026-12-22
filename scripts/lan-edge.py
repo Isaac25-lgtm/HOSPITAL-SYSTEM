@@ -13,6 +13,8 @@ once('{\n\torder replace after encode\n', '''{
 	# visitors who type the server's number send no name: answer with the number's certificate
 	default_sni {$LAN_IP}
 	skip_install_trust
+	# (Caddy's own redirect to https would hide the page on plain http that a new computer needs first)
+	auto_https disable_redirects
 	pki {
 		ca vipers {
 			name "VIPERS HOSPITAL"

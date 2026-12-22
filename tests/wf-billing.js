@@ -1,11 +1,11 @@
 // Acceptance: cashier - synced patient is a Crater customer; create invoice in UGX; record payment; open receipt.
-const { browser, passGate, showPasswordForm, shot, pdfText, BASE } = require('./lib');
+const { BILL_USER, browser, passGate, showPasswordForm, shot, pdfText, BASE } = require('./lib');
 // what is billed follows what the doctor ordered in the same CASE (wf-doctor.js, wf-lab.js)
 const CASES = {
   malaria: { items: ['OPD Consultation', 'Rapid test for malaria (RDT)', 'Artemether-Lumefantrine 20/120mg x24'], total: 4200000 },
   followup: { items: ['OPD Consultation', 'Blood Sugar (RBS/FBS)', 'Amlodipine 5mg x30'], total: 4300000 },
 };
-const BILL = BASE.replace('://demo.', '://billing.');
+const BILL = process.env.BILLING || BASE.replace('://demo.', '://billing.');
 const R = [];
 const ok = (step, pass, note = '') => { R.push({ step, pass, note }); console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
 const dump = (page, re) => page.evaluate(src => {
@@ -22,8 +22,8 @@ const dump = (page, re) => page.evaluate(src => {
   try {
     await passGate(page, BILL + '/');
     await showPasswordForm(page);
-    await page.fill('input[type=email]', 'demo.cashier@vipers.demo');
-    await page.fill('input[type=password]', 'everton');
+    await page.fill('input[type=email]', BILL_USER[0]);
+    await page.fill('input[type=password]', BILL_USER[1]);
     const tl = Date.now();
     await page.click('button[type=submit]');
     await page.waitForURL(/admin\/dashboard/, { timeout: 30000 });

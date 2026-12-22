@@ -8,13 +8,15 @@ const OUT = process.env.OUT || '/t/out';
 fs.mkdirSync(OUT, { recursive: true });
 
 async function browser(viewport = { width: 1366, height: 768 }) {
-  const b = await chromium.launch();
+  const map = (process.env.HOSTMAP || '').split(',').filter(Boolean).map(x => 'MAP ' + x.replace('=', ' ')).join(',');
+  const b = await chromium.launch(map ? { args: ['--host-resolver-rules=' + map] } : {});
   // MOBILE=1 runs any test as a phone (390x844, touch, mobile user agent)
   const mobile = process.env.MOBILE === '1';
   const ctx = await b.newContext(mobile
-    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, locale: 'en-GB', timezoneId: 'Africa/Kampala',
+    ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, ignoreHTTPSErrors: !!process.env.LAN, locale: 'en-GB', timezoneId: 'Africa/Kampala',
         userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36' }
-    : { viewport, ignoreHTTPSErrors: false, locale: 'en-GB', timezoneId: 'Africa/Kampala' });
+    : { viewport, ignoreHTTPSErrors: !!process.env.LAN,   // LAN=1: a hospital's own certificate (whether it is trusted is tested with curl)
+        locale: 'en-GB', timezoneId: 'Africa/Kampala' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(45000);
   const errors = [];
@@ -47,7 +49,12 @@ async function showPasswordForm(page) {
   await page.evaluate(() => document.querySelectorAll('form.vp-cards-mode').forEach(f => f.classList.add('vp-manual')));
 }
 
+// On a hospital's own server the demo accounts do not exist: STAFF={"demo.doctor":["dr.test","password"],...} names the staff
+// account that plays each role (HOSTMAP=name:number,... finds the server by its hospital names).
+const STAFF = JSON.parse(process.env.STAFF || '{}');
+const BILL_USER = STAFF['demo.cashier'] ? [STAFF['demo.cashier'][0] + '@hospital.local', STAFF['demo.cashier'][1]] : ['demo.cashier@vipers.demo', 'everton'];
 async function login(page, user, pass) {
+  if (STAFF[user]) [user, pass] = STAFF[user];
   await passGate(page);
   await showPasswordForm(page);
   await page.waitForSelector('#username, input[name=username], input[type=text]', { timeout: 90000 });
@@ -93,4 +100,4 @@ function pdfText(buf) {
   return out.join(' ').replace(/\s+/g, ' ');
 }
 
-module.exports = { pdfText, browser, passGate, showPasswordForm, login, shot, BASE, BILLING, OUT };
+module.exports = { BILL_USER, pdfText, browser, passGate, showPasswordForm, login, shot, BASE, BILLING, OUT };
