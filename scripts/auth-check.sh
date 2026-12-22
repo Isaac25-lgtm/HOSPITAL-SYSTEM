@@ -15,9 +15,9 @@ omrs_auth() {
   return "$rc"
 }
 # The two services that go to OpenMRS on their own, which no page of the home screen shows:
-#  - documents: its web server keeps the internal address OpenMRS had when it started (502 after OpenMRS moved; 403 = works, not signed in)
+#  - documents: 403 = works, not signed in; 502 or 404 = a web server on the way asks an old internal address (vipers settle)
 #  - reports: signs in as reports-user with the password it was started with
-documents_ok() { [ "$(curl -sk -m 20 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/openmrs/auth)" = 403 ]; }
+documents_ok() { [ "$(curl -sk -m 20 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/openmrs/auth)" = 403 ] && curl -sk -m 20 -o /dev/null -w '%{redirect_url}' https://127.0.0.1:8443/document_images/x.png | grep -q requested_document; }
 reports_ok() { omrs_auth reports-user "$(docker exec bahmni-lite-reports-1 printenv REPORTS_SERVICE_PASSWORD)" https://127.0.0.1:8443/openmrs/ws/rest/v1; }
 services_ok() {
   local r=0

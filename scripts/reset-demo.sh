@@ -49,7 +49,7 @@ vipers up >/dev/null
 # the web proxies (Bahmni's, Crater's and the documents' nginx) were not stopped and still hold the internal addresses they resolved when
 # they started; the services restarted above may have new ones (found by the 29 Oct restore drill: /openmrs reached
 # another container). Restart them so they resolve again.
-vipers dc restart proxy crater-nginx patient-documents >/dev/null
+vipers dc restart crater-nginx patient-documents >/dev/null; vipers dc restart proxy >/dev/null      # (the proxy last: it asks the other two)
 # the restored billing database carries the rules it was saved with: put ours back
 bash "$(dirname "$0")/crater-policy.sh" || { sleep 15; bash "$(dirname "$0")/crater-policy.sh"; } || echo "WARNING: billing rules not applied; the guard retries within 15 minutes"
 # report back only when the system is usable: OpenMRS answers through the web proxy, and the first (slow) searches after a

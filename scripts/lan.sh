@@ -42,6 +42,6 @@ if [ -n "$P" ] && command -v avahi-publish > /dev/null; then
 fi
 # already installed: apply to the running system
 if [ "${LAN_ONLY:-0}" != 1 ] && docker ps --format '{{.Names}}' | grep -q bahmni-lite-openmrs-1; then
-  bash $S/02-configure.sh > /dev/null; cd /opt/vipers/bahmni-docker/bahmni-lite; vipers dc up -d crater-php crater-nginx > /dev/null 2>&1; bash $S/03-edge.sh | tail -2
+  bash $S/02-configure.sh > /dev/null; cd /opt/vipers/bahmni-docker/bahmni-lite; vipers dc up -d crater-php crater-nginx > /dev/null 2>&1; bash $S/03-edge.sh | tail -2; vipers settle
 fi
 echo "hospital: https://$LAN_HOST or https://$LAN_IP     Billing: https://$LAN_BILLING or https://$LAN_IP:9443     set up a computer: http://$LAN_IP/setup"

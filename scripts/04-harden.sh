@@ -57,7 +57,7 @@ RP=$(grep '^REPORTS_USER=' "$STOCK" | cut -d= -f2-)
 ENVF=/opt/vipers/bahmni-docker/bahmni-lite/.env.vipers
 if [ -n "$RP" ] && ! grep -q "^REPORTS_SERVICE_PASSWORD=$RP\$" "$ENVF"; then
   sed -i '/^REPORTS_SERVICE_PASSWORD=/d' "$ENVF"; [ -n "$(tail -c1 "$ENVF")" ] && echo >> "$ENVF"; echo "REPORTS_SERVICE_PASSWORD=$RP" >> "$ENVF"
-  vipers dc up -d reports >/dev/null 2>&1 && echo "reports service given the new reports-user password" || FAILED=1
+  vipers dc up -d reports >/dev/null 2>&1 && vipers settle && echo "reports service given the new reports-user password" || FAILED=1
 fi
 
 for S in superman admin "${ACCOUNTS[@]}"; do

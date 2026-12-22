@@ -24,9 +24,8 @@ if [ -n "$stopped" ]; then echo "starting stopped services: $stopped"; vipers up
 # running but failing its health check (hung): restart it
 for c in $(docker ps --filter label=com.docker.compose.project=bahmni-lite --filter health=unhealthy --format '{{.Names}}'); do echo "restarting unhealthy container: $c"; docker restart "$c" >/dev/null; done
 
-# the documents service keeps the internal address OpenMRS had when it started: after OpenMRS alone was restarted it may point nowhere
-if [ "$(curl -sk -m 20 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/openmrs/ws/rest/v1/session)" = 200 ] && [ "$(curl -sk -m 20 -o /dev/null -w '%{http_code}' https://127.0.0.1:8443/openmrs/auth)" = 502 ]; then
-  echo "documents service lost OpenMRS: restarting it"; docker restart bahmni-lite-patient-documents-1 >/dev/null; fi
+# after a service was started again on its own, the web servers in front of it may still ask its old internal address
+vipers settle || echo "settle failed; next try in 15 minutes"
 
 # a hospital's server while it is being installed: never create the public demo accounts there, not even for a minute
 if [ "$(cat /opt/vipers/profile 2>/dev/null)" = installing ]; then echo "installation in progress: self-heal only"; exit 0; fi

@@ -153,8 +153,11 @@ The demo's history ends on 11 December because nobody has used it since; Biostat
 - **A lost hospital brought back** on the clean server from its encrypted copy: 7 to 9 minutes, all figures as before, staff sign in
   with their own passwords. The first try showed two faults that the figures did not: reports answered 500 (the records carry the
   reports account's password of the old server) and stored documents 502 (the documents service kept OpenMRS's old internal address).
-  `reset-demo.sh` repairs both for every restore, `services_ok` in `auth-check.sh` checks both in the restore, installer, update and
-  `vipers health`, and the guard repairs the documents service by itself.
+  `services_ok` in `auth-check.sh` checks both in the restore, installer, both updaters and `vipers health`.
+- **`vipers settle`:** the main proxy, the documents service and Billing's web server keep the internal addresses their partners had
+  first; Docker may give a restarted service another one, and they then ask the wrong service (22 Dec: Billing answered for a stored
+  document). `settle` restarts those whose partner started later, the proxy last. **Run it after anything that restarts services.**
+  Restore, installer, both updaters, `lan.sh` and the 15-minute guard do.
 - **Update of a hospital in use:** 1 to 2 minutes, records the same. **A package that does not work** (planted fault in the web
   server's settings): refused after 5 minutes, old version back 1 minute later, records the same.
 - After a restore from a copy made before 22 Dec the first `--update` asks for the hospital's name and address once.

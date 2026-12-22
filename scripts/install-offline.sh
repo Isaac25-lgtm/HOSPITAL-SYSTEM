@@ -81,13 +81,14 @@ do_operations() { bash $S/08-install-ops.sh; bash $S/14-biostatistics.sh; }
 do_live() { HOSPITAL="$HOSP" bash $S/production-mode.sh; }
 do_check() {   # as a computer in the hospital sees it: by name and by number, with this server's certificate
   local c="curl -s -m 30 --cacert /opt/vipers/edge/ca-public/vipers-ca.crt --resolve $HOST:443:$IP --resolve $BILL:443:$IP" u i
+  vipers settle || true
   for i in $(seq 1 30); do [ "$($c -o /dev/null -w '%{http_code}' https://$HOST/bahmni-v2/home/)" = 200 ] && break; sleep 5; done
   for u in https://$HOST/bahmni/home/ https://$HOST/openmrs/ws/rest/v1/session https://$BILL/login https://$IP/bahmni/home/ https://$IP:9443/login; do [ "$($c -o /dev/null -w '%{http_code}' $u)" = 200 ] || { echo "does not answer: $u"; return 1; }; echo "answers: $u"; done
   [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' http://$IP/setup/)" = 200 ] || { echo "no setup page"; return 1; }
   # the records answer behind the pages: the owner's account signs in
   ( source /opt/vipers/secrets/vipers.env; curl -sk -m 30 -K <(printf 'user = "superman:%s"\n' "$OPENMRS_OWNER_PASSWORD") $API/session | jq -e '.authenticated == true' > /dev/null ) || { echo "the owner's account does not sign in"; return 1; }
   # stored documents and reports work too (each goes to OpenMRS on its own)
-  ( source $S/auth-check.sh; for i in $(seq 1 12); do W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
+  ( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 12); do W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
   # nothing but the web is reachable from the network
   u=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | grep -vxE '22|53|80|443|9443' || true); [ -z "$u" ] || { echo "open to the network and should not be: $u"; return 1; }
   [ -z "$(vipers dc ps -a --format '{{.Service}} {{.State}}' | awk '$2!="running"')" ]
@@ -97,7 +98,7 @@ apply() {   # $1: folder of the kit; $2=back: the programs kept from before
   rsync -a --delete "$1/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
   put_kit; install -m 755 $S/vipers.sh /usr/local/bin/vipers
   if [ "${2:-}" = back ]; then for i in addons caddy; do docker tag vipers/$i:previous vipers/$i:1; done; else rsync -a "$W/media/" /opt/vipers/edge/media/; zstd -dc "$P/images.tar.zst" | docker load; fi
-  LAN_ONLY=1 bash $S/lan.sh set; do_configure; do_web; answers; do_roles; do_brand; vipers dc restart crater-php crater-nginx patient-documents; bash $S/clinic-policy.sh; for i in 1 2 3 4 5; do bash $S/crater-policy.sh && break; sleep 8; [ $i != 5 ]; done; do_operations
+  LAN_ONLY=1 bash $S/lan.sh set; do_configure; do_web; answers; do_roles; do_brand; vipers dc restart crater-php crater-nginx; bash $S/clinic-policy.sh; for i in 1 2 3 4 5; do bash $S/crater-policy.sh && break; sleep 8; [ $i != 5 ]; done; do_operations
 }
 attempt() { ( trap - ERR; set -Eeuo pipefail; apply "$@"; do_check ) >> $LOG 2>&1; }     # (a process of its own: any failing step ends it)
 if [ "$UPD" = 1 ]; then

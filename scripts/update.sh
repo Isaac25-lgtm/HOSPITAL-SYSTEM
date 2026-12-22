@@ -91,12 +91,14 @@ apply() {
 # ---- does the hospital work? Asked from outside, like a user
 healthy() {
   local D=$1 i down f t
+  vipers settle > /dev/null 2>&1 || true
   for i in $(seq 1 40); do
     [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' https://$HOST/bahmni-v2/home/)" = 200 ] && [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' https://$HOST/openmrs/ws/rest/v1/session)" = 200 ] &&
     [ "$(curl -s -m 10 -o /dev/null -w '%{http_code}' https://${HOST/#demo./billing.}/login)" = 200 ] && break
     sleep 5; [ "$i" != 40 ] || { say "the demo or billing does not answer"; return 1; }
   done
   down=$(vipers dc ps -a --format '{{.Service}} {{.State}}' 2>/dev/null | awk '$2!="running"{print $1}' | tr '\n' ' '); [ -z "$down" ] || { say "not running: $down"; return 1; }
+  t=$( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 12); do W=$(services_ok) && exit 0; sleep 5; done; echo "$W" ); [ -z "$t" ] || { say "$t"; return 1; }
   [ "$(curl -s -m 20 https://$HOST/vipers-assets/vipers.js | md5sum | cut -c1-32)" = "$(md5sum < "$D/edge/addons/public/vipers.js" | cut -c1-32)" ] || { say "the demo does not serve this version"; return 1; }
   say "the demo and billing answer; signing in as every role"
   for t in "wf-cards.js 120" "wf-role-navigation.js 180"; do

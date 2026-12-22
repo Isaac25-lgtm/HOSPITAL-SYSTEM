@@ -1,6 +1,6 @@
 #!/bin/bash
 # VIPERS HOSPITAL server management (installed as /usr/local/bin/vipers on the VM).
-#   vipers up | down | restart [svc] | ps | logs [svc] | health | pull
+#   vipers up | down | restart [svc] | ps | logs [svc] | health | pull | settle
 set -euo pipefail
 cd /opt/vipers/bahmni-docker/bahmni-lite
 DC=(docker compose --env-file .env.vipers -f docker-compose.yml -f docker-compose.vipers.yml)
@@ -15,6 +15,15 @@ case "${1:-ps}" in
            "${DC[@]}" up -d --remove-orphans; rm -f /opt/vipers/maintenance ;;
   down)    touch /opt/vipers/maintenance; "${DC[@]}" stop ;;                       # stop only: never removes volumes
   restart) shift; "${DC[@]}" restart "$@" ;;
+  settle)  # Three web servers keep the internal addresses their partners had at the first question, and Docker may give a restarted
+           # service another one: they would then ask the wrong service. Restart (1-2 seconds) each whose partner started later; the
+           # main proxy last. Does nothing when all is in order. Run after anything that restarts services, and by the guard.
+           t() { local d; d=$(docker inspect -f '{{.State.StartedAt}}' "bahmni-lite-$1-1" 2>/dev/null) && date -d "$d" +%s%N; }
+           for l in "patient-documents openmrs" "crater-nginx crater-php" "proxy openmrs patient-documents reports appointments bahmni-web bahmni-lab bahmni-apps-frontend implementer-interface"; do
+             read -r h p <<< "$l"; a=$(t "$h") || continue
+             for s in $p; do b=$(t "$s") || continue; if [ "$b" -gt "$a" ]; then echo "$h: starts again to find $s"; docker restart "bahmni-lite-$h-1" > /dev/null
+               [ "$h" != proxy ] || for i in $(seq 1 30); do curl -sk -m 3 -o /dev/null https://127.0.0.1:8443/ && break; sleep 1; done; break; fi; done
+           done ;;
   ps)      "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}' ;;
   logs)    shift; "${DC[@]}" logs --tail=200 -f "$@" ;;
   pull)    "${DC[@]}" pull ;;
@@ -29,5 +38,5 @@ case "${1:-ps}" in
     printf 'Crater:              '; curl -sk -o /dev/null -w '%{http_code}\n' https://127.0.0.1:8444/login
     ( source /opt/vipers/scripts/auth-check.sh; services_ok && echo 'Documents, reports:  working' ) || true
     ;;
-  *) echo "usage: vipers up|down|restart [svc]|ps|logs [svc]|health|pull|config|dc <args>"; exit 1 ;;
+  *) echo "usage: vipers up|down|restart [svc]|ps|logs [svc]|health|pull|settle|config|dc <args>"; exit 1 ;;
 esac
