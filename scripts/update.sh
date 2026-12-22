@@ -46,7 +46,7 @@ precheck() {
 import ast,glob
 for f in glob.glob(\"scripts/*.py\"): ast.parse(open(f,encoding=\"utf-8-sig\").read(),f)" && python -I tests/unit-ops.py && python -I tests/unit-reconcile.py && python -I tests/unit-stats-build.py' > $R/unit.log 2>&1 || { say "python checks failed"; grep -E "FAIL|Error" $R/unit.log | tail -3; return 1; }
   docker run --rm --network none -v "$D":/k:ro vipers/addons:1 sh -c 'cd /k && for f in edge/addons/*.js edge/addons/public/*.js edge/addons/public/stats/*.js tests/*.js; do node --check $f || exit 1; done' >> $R/unit.log 2>&1 || { say "script syntax"; tail -4 $R/unit.log; return 1; }
-  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor unit-allergy; do
+  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor unit-allergy unit-hosts; do
     [ -f "$D/tests/$t.js" ] || continue
     docker run --rm --network none -v "$D/edge/addons":/app:ro -v "$D/tests":/t:ro -v "$D/edge":/edge:ro vipers/addons:1 node /t/$t.js >> $R/unit.log 2>&1 || { say "$t failed"; grep -E '^FAIL|Error' $R/unit.log | tail -3; return 1; }
   done

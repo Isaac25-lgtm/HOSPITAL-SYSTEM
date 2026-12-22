@@ -47,7 +47,7 @@
 	replace @page {
 		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
 		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
-		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261211\"><script defer src=\"/vipers-assets/vipers.js?v=20261211\"></script></head>"
+		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261222\"><script defer data-side=\"{args[0]}\" src=\"/vipers-assets/vipers.js?v=20261222\"></script></head>"
 	}
 	# The older Bahmni apps fetch their own index.html in the background (Accept: */*) and the browser later reuses that
 	# cached copy for the real page visit, which then lacked the VIPERS layer. Pages ending in .html or / are always
@@ -59,7 +59,7 @@
 	replace @doc {
 		# page titles never name the engines underneath (the browser tab shows VIPERS HOSPITAL from the first moment)
 		re "<title>[^<]*(Bahmni|Crater|OpenMRS)[^<]*</title>" "<title>VIPERS HOSPITAL</title>"
-		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261211\"><script defer src=\"/vipers-assets/vipers.js?v=20261211\"></script></head>"
+		"</head>" "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/vipers-assets/favicon.svg\"><link rel=\"stylesheet\" href=\"/vipers-assets/vipers.css?v=20261222\"><script defer data-side=\"{args[0]}\" src=\"/vipers-assets/vipers.js?v=20261222\"></script></head>"
 	}
 }
 
@@ -68,7 +68,7 @@
 	header {
 		-Server
 		X-Robots-Tag "noindex, nofollow"
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "{$HSTS:max-age=31536000}"
 		Referrer-Policy "same-origin"
 	}
 	handle /vipers-gate* {
@@ -229,7 +229,7 @@ Disallow: /" 200
 		}
 		handle {
 			import vipers_cache
-			import vipers_inject
+			import vipers_inject hospital
 			reverse_proxy https://proxy:443 {
 				header_up Host {host}
 				header_up Accept-Encoding identity
@@ -252,7 +252,7 @@ Disallow: /" 200
 		}
 		handle {
 			import vipers_cache
-			import vipers_inject
+			import vipers_inject billing
 			reverse_proxy https://crater-nginx:443 {
 				header_up Host {host}
 				header_up Accept-Encoding identity

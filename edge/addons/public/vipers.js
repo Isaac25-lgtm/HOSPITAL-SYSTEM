@@ -19,9 +19,11 @@
   var BRAND = 'VIPERS HOSPITAL';
   // keep this file ASCII-only (Windows tools have re-encoded literal symbols before)
   var TIMES = String.fromCharCode(215), ELLIPSIS = String.fromCharCode(8230);
-  var BILLING = /^billing\./.test(location.hostname);
+  // which of the two sites this is: the web server writes it into the page (a hospital chooses its own names)
+  var SIDE = (document.currentScript && document.currentScript.getAttribute('data-side')) || '';
+  var BILLING = SIDE ? SIDE === 'billing' : /^billing\./.test(location.hostname);
   // billing.X always pairs with demo.X (03-edge.sh): the way back from Billing to the hospital system
-  var HOSPITAL_HOME = location.protocol + '//' + location.host.replace(/^billing\./, 'demo.') + '/bahmni-v2/home/';
+  var HOSPITAL_HOME = '/vipers-gate/to-hospital';
   // Billing sign-ins live in Crater's database: a demo reset (and 24 minutes without use) ends them, and
   // Crater then only shows "Unauthenticated" on every screen. Send the person to the Billing sign-in instead.
   var signingOut = false;   // a deliberate Sign out: its own 401 is not an "ended session"

@@ -14,6 +14,9 @@ const titles = [
   'Form Builder',
   'Biostatistics',
 ];
+// the next section on a tile; Patient Documents points to Reports only for people who have Reports (Reception does not)
+let has = [];
+const wants = (id, next) => (id >= 7 || (id === 6 && !has.includes(7)) ? !next : next === titles[id + 1]);
 const urls = [
   /registration/,
   /clinical/,
@@ -98,6 +101,7 @@ function check(msg, pass, note = '') {
         data.map((d) => [d.name, d.path, Math.round(d.x), Math.round(d.y)].join(' ')).join('|'),
       );
       const ids = data.map((d) => titles.indexOf(d.name));
+      has = ids;
       check(
         role + ' visible order and required tiles',
         JSON.stringify(ids) === JSON.stringify(needs) &&
@@ -108,12 +112,12 @@ function check(msg, pass, note = '') {
         role + ' links and next section',
         data.every(
           (d, i) =>
-            urls[ids[i]]?.test(d.path) && d.brief && (ids[i] >= 7 ? !d.next : d.next === titles[ids[i] + 1]),
+            urls[ids[i]]?.test(d.path) && d.brief && wants(ids[i], d.next),
         ),
         data
           .filter(
             (d, i) =>
-              !d.brief || !urls[ids[i]]?.test(d.path) || (ids[i] < 7 && d.next !== titles[ids[i] + 1]),
+              !d.brief || !urls[ids[i]]?.test(d.path) || !wants(ids[i], d.next),
           )
           .map((d) => JSON.stringify(d))
           .join(),

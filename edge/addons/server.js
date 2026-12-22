@@ -115,7 +115,12 @@ function validToken(t) {
 }
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=')).filter(p => p[0]).map(([k, ...v]) => [k, v.join('=')]));
 const parentDomain = host => { const h = (host || '').split(':')[0]; const parts = h.split('.'); return parts.length > 2 ? parts.slice(1).join('.') : h; };
-const demoHostFor = host => (host || '').replace(/^billing\./, 'demo.');
+// Which billing address belongs to which hospital address. Online: demo.X and billing.X. In a hospital: HOST_PAIRS, for example
+// "vipers.local=vipers-billing.local,192.168.1.10=192.168.1.10:9443" (set by the installer).
+const PAIRS = env('HOST_PAIRS', '').split(',').map(p => p.trim().toLowerCase().split('=')).filter(p => p.length === 2 && p.every(h => /^[a-z0-9.-]+(:\d+)?$/.test(h)));
+const known = host => String(host || '').split(',')[0].trim().toLowerCase();
+const demoHostFor = host => { const h = known(host); const p = PAIRS.find(x => x[1] === h || x[0] === h); return p ? p[0] : PAIRS.length ? PAIRS[0][0] : h.replace(/^billing\./, 'demo.'); };
+const billingHostFor = host => { const h = known(host); const p = PAIRS.find(x => x[0] === h || x[1] === h); return p ? p[1] : PAIRS.length ? PAIRS[0][1] : h.replace(/^demo\./, 'billing.'); };
 
 // ---------- helpers ----------
 function send(res, code, body, type = 'application/json; charset=utf-8', extra = {}) {
@@ -641,7 +646,11 @@ http.createServer(async (req, res) => {
     if (/\/ws.*rest.*v1.*\/(user|role|privilege)/i.test(p)) return await accountGate(req, res);
     if (p === '/vipers-gate/to-billing') {
       const host = req.headers['x-forwarded-host'] || req.headers.host;
-      res.writeHead(302, { Location: `https://${host.replace(/^demo\./, 'billing.')}/`, 'Cache-Control': 'no-store' });
+      res.writeHead(302, { Location: `https://${billingHostFor(host)}/`, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (p === '/vipers-gate/to-hospital') {
+      res.writeHead(302, { Location: `https://${demoHostFor(req.headers['x-forwarded-host'] || req.headers.host)}/bahmni-v2/home/`, 'Cache-Control': 'no-store' });
       return res.end();
     }
     if (p === '/vipers-ai/api/chat' && req.method === 'POST') return await chat(req, res);
