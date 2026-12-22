@@ -85,8 +85,11 @@ mv -f "$OUT" .env.vipers
 SM="$SD/stage-mounts.sh"; [ -f "$SM" ] || SM=/tmp/stage-mounts.sh
 bash "$SM"
 
-OVR_SRC="$SD/docker-compose.vipers.yml"; [ -f "$OVR_SRC" ] || OVR_SRC=/tmp/docker-compose.vipers.yml
-[ -f "$OVR_SRC" ] && cp "$OVR_SRC" "$LITE/docker-compose.vipers.yml"
+# (the kit holds this file once, in compose/; an old second copy here once dropped the billing guard on a reconfiguration)
+for OVR_SRC in "$SD/../compose/docker-compose.vipers.yml" /root/vipers-hospital-deploy/compose/docker-compose.vipers.yml /tmp/docker-compose.vipers.yml; do
+  [ -s "$OVR_SRC" ] && { cp "$OVR_SRC" "$LITE/docker-compose.vipers.yml"; break; }
+done
+grep -q crater-guard "$LITE/docker-compose.vipers.yml" || { echo "ABORT: docker-compose.vipers.yml without the billing guard"; exit 1; }
 
 echo "--- non-secret differences vs release .env:"
 diff .env .env.vipers | grep '^>' | grep -v -E 'PASSWORD' || true

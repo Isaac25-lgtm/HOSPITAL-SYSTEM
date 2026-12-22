@@ -3,7 +3,7 @@
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh
 set -e
 mkdir -p /opt/vipers/scripts
-tar -xzf /tmp/scripts.tgz -C /opt/vipers/scripts
+[ ! -f /tmp/scripts.tgz ] || tar -xzf /tmp/scripts.tgz -C /opt/vipers/scripts
 sed -i -e 's/\r$//' -e '1s/^\xEF\xBB\xBF//' /opt/vipers/scripts/*.sh /opt/vipers/scripts/*.php /opt/vipers/scripts/*.yml
 chmod 750 /opt/vipers/scripts/*.sh
 install -m 755 /opt/vipers/scripts/vipers.sh /usr/local/bin/vipers

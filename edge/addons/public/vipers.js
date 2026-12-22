@@ -272,7 +272,7 @@
   })();
   // ---------------- consultation safety (22 Dec 2026) ----------------
   function q1(id) { return document.querySelector('[data-testid="' + id + '"]'); }
-  function ask(cls, title, lines, stay, go, onGo) {
+  function askPerson(cls, title, lines, stay, go, onGo) {
     if (!root || root.querySelector('.' + cls)) return;
     var ov = el('div', { class: 'vp-overlay ' + cls, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title });
     var no = el('button', { type: 'button', class: 'vp-primary', text: stay, onclick: function () { ov.remove(); } });
@@ -300,7 +300,7 @@
     if (t.matches('a[href]')) { var u; try { u = new URL(t.href, location.href); } catch (x) { return; } if (t.target === '_blank' || u.pathname === location.pathname || !/^https?:$/.test(u.protocol)) return; }
     else if (t.id !== 'vp-hdr-logout' && !/log\s?out/i.test(t.textContent || '')) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    ask('vp-unsaved', what + ' is not saved', ['If you leave now, everything entered here since the last save is lost.'], 'Stay here', 'Leave without saving', function () {
+    askPerson('vp-unsaved', what + ' is not saved', ['If you leave now, everything entered here since the last save is lost.'], 'Stay here', 'Leave without saving', function () {
       letGo = true; setTimeout(function () { letGo = false; }, 4000);
       if (document.contains(t)) t.click(); else location.href = '/bahmni-v2/home/';
     });
@@ -350,10 +350,10 @@
         known.state = 'ok';
       }).catch(function () { if (known.id === id) known.state = 'failed'; });
   }
-  function text(sel) { return [].map.call(document.querySelectorAll(sel), function (e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
+  function textsOf(sel) { return [].map.call(document.querySelectorAll(sel), function (e) { return (e.textContent || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
   function conflicts() {
-    var all = known.names.concat(text('[data-testid^="allergy-display-name-"]')), out = [], seen = {};
-    text('[data-testid^="medication-name-"]').forEach(function (m) {
+    var all = known.names.concat(textsOf('[data-testid^="allergy-display-name-"]')), out = [], seen = {};
+    textsOf('[data-testid^="medication-name-"]').forEach(function (m) {
       m = m.replace(/\s*-\s*[^-]*$/, '');
       all.forEach(function (a) { var c = allergyConflict(a, m), k = m + '|' + a; if (c && !seen[k]) { seen[k] = 1; out.push({ a: a.replace(/\s*\[drug\]\s*/i, ''), m: m, strong: c.strong, text: c.text }); } });
     });
@@ -381,7 +381,7 @@
       var l = conflicts().filter(function (c) { return c.strong; }), key = l.map(function (c) { return c.m + '|' + c.a; }).join('\n');
       if (!l.length || key === accepted) return;
       e.preventDefault(); e.stopImmediatePropagation();
-      ask('vp-allergy-ask', 'Prescribe despite the allergy?', conflictLines(l), 'Go back and change it', 'Prescribe anyway', function () { accepted = key; b.click(); });
+      askPerson('vp-allergy-ask', 'Prescribe despite the allergy?', conflictLines(l), 'Go back and change it', 'Prescribe anyway', function () { accepted = key; b.click(); });
     }, true);
   }
   // In-Patient discharge (Codex audit 12 Dec 2026): Bahmni's discharge records the discharge and frees the bed but leaves
@@ -641,7 +641,8 @@
     }
     // in app headers, show the DEMO label up here and drop the bottom-left badge (it can cover page content)
     if (hdr && !hdr.querySelector('#vp-hdr-badge')) {
-      var tag = el('a', { id: 'vp-hdr-badge', href: '/vipers-assets/about.html', target: '_blank', rel: 'noopener', title: 'Demo environment - use fictional patient information only. About & licences' }, ['DEMO ENVIRONMENT']);
+      var tag = el('a', { id: 'vp-hdr-badge', href: '/vipers-assets/about.html', target: '_blank', rel: 'noopener', title: liveSite() ? SITE.hospital + '. About & licences' : 'Demo environment - use fictional patient information only. About & licences' }, [liveSite() ? SITE.hospital : 'DEMO ENVIRONMENT']);
+      if (SITE === null && !BILLING) tag.style.visibility = 'hidden';   // (until the server has said which kind it is)
       var brand = hdr.querySelector('#vp-brand');
       if (brand && brand.nextSibling) hdr.insertBefore(tag, brand.nextSibling); else hdr.appendChild(tag);
     }
@@ -1341,7 +1342,16 @@
   // billingEmail, expires}. There the role cards are replaced by the hospital's own sign-in and a trial notice.
   var SITE = null;   // null until loaded; {} on the shared demo
   function trialDate() { var d = new Date(SITE.expires); return isNaN(d) ? SITE.expires : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  // a hospital's own live server: its name where the demo says DEMO ENVIRONMENT, and no word of fictional patients
+  function liveSite() { return !!(SITE && SITE.mode === 'production'); }
   function applySiteMode() {
+    if (liveSite()) {
+      document.documentElement.classList.add('vp-live');
+      var b1 = root && root.querySelector('.vp-badge'), t1 = root && root.querySelector('.vp-badge-tag'), n1 = root && root.querySelector('.vp-badge-note');
+      if (b1) b1.title = SITE.hospital; if (t1) t1.textContent = SITE.hospital; if (n1) n1.textContent = '';
+      var h1 = document.getElementById('vp-hdr-badge'); if (h1) { h1.textContent = SITE.hospital; h1.title = SITE.hospital + '. About & licences'; }
+      return;
+    }
     if (!SITE || SITE.mode !== 'hospital') return;
     document.documentElement.classList.add('vp-hospital');
     var tag = root && root.querySelector('.vp-badge-tag'), note = root && root.querySelector('.vp-badge-note');
@@ -2105,7 +2115,7 @@
     brandAll();
     fetch('/vipers-assets/site.json', { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; })
-      .then(function (j) { SITE = j || {}; applySiteMode(); });
+      .then(function (j) { SITE = j || {}; applySiteMode(); var hb = document.getElementById('vp-hdr-badge'); if (hb) hb.style.visibility = ''; });
     loadReset();
     fetch('/vipers-assets/help.json', { credentials: 'same-origin' }).then(function (r) { return r.json(); })
       .then(function (j) { help = j; onRoute(); }).catch(onRoute);

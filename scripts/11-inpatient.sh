@@ -49,10 +49,15 @@ ward() {
   echo "ward $name: $got beds"
   [ "$got" -ge $((rows * cols)) ] || { echo "FAIL: ward $name has $got of $((rows * cols)) beds"; BEDS_FAILED=1; }
 }
+# a hospital's own wards: /opt/vipers/hospital/wards.tsv, one per line: name, tab, bed prefix, tab, rows, tab, beds per row
+if [ -s /opt/vipers/hospital/wards.tsv ]; then
+  while IFS=$'\t' read -r wn wp wr wc; do [[ "$wp" =~ ^[A-Za-z]{1,4}$ && "$wr" =~ ^[0-9]+$ && "$wc" =~ ^[0-9]+$ ]] && ward "$wn" "$wp" "$wr" "$wc" || echo "ward line not understood: $wn"; done < <(tr -d '\r' < /opt/vipers/hospital/wards.tsv | grep -v '^#')
+else
 ward "Female Ward"     FW 2 5
 ward "Male Ward"       MW 2 5
 ward "Maternity Ward"  MT 2 3
 ward "Paediatric Ward" PW 2 3
+fi
 
 # ---- ADT app configuration + Home tiles (config overlay = survives restarts; volume = live now) ----
 V=/var/lib/docker/volumes/bahmni-lite_bahmni-config/_data/openmrs

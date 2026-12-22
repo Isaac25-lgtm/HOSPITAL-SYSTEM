@@ -63,7 +63,9 @@ UGX=$(M "select id from currencies where code='UGX'")
 echo "settings: $(api -X POST -d "{\"settings\":{\"currency\":$UGX,\"time_zone\":\"Africa/Kampala\",\"language\":\"en\",\"fiscal_year\":\"1-12\",\"carbon_date_format\":\"d/m/Y\",\"moment_date_format\":\"DD/MM/YYYY\",\"notification_email\":\"noreply@vipers-hospital.test\"}}" "$CR/company/settings" | jq -c '.success // .message // .')"
 
 # 3. Company profile (address shown on invoices / receipts)
-echo "company: $(api -X PUT -d '{"name":"VIPERS HOSPITAL","slug":"vipers-hospital","address":{"name":"VIPERS HOSPITAL","address_street_1":"Plot 00, Demo Road","address_street_2":"(fictional demo address)","city":"Kampala","state":"Central Region","country_id":227,"zip":"","phone":"+256 700 000000"}}' "$CR/company" | jq -c '.data.name // .message // .')"
+COMPANY=$(jq -nc --arg n "${HOSPITAL_NAME:-VIPERS HOSPITAL}" --arg a "${HOSPITAL_STREET:-Plot 00, Demo Road}" --arg b "${HOSPITAL_STREET2-(fictional demo address)}" --arg t "${HOSPITAL_TOWN:-Kampala}" --arg r "${HOSPITAL_REGION:-Central Region}" --arg p "${HOSPITAL_PHONE:-+256 700 000000}" \
+  '{name:$n,slug:"vipers-hospital",address:{name:$n,address_street_1:$a,address_street_2:$b,city:$t,state:$r,country_id:227,zip:"",phone:$p}}')
+echo "company: $(api -X PUT -d "$COMPANY" "$CR/company" | jq -c '.data.name // .message // .')"
 
 # 4. Logo
 if [ -f /opt/vipers/edge/addons/public/vipers-logo.png ]; then
