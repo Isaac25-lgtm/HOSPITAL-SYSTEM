@@ -42,6 +42,11 @@ Install a new server from the same package, connect the backup disk and run
 have to be set up again, because the certificate comes back too. `restore-copy.sh check <file>` tests a copy without changing
 anything: do it once a month.
 
+## A newer version
+
+Open the new package's folder on the server and run `sudo bash install.sh --update`. It saves all records, takes about 6 minutes
+(people should save and log out), and checks everything. If a check fails it puts the old version back by itself.
+
 ## If the server's number or names change
 
 `sudo bash /opt/vipers/scripts/lan.sh set --ip 192.168.1.20`

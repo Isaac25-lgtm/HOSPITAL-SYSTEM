@@ -6,7 +6,7 @@ source "$(dirname "$0")/00-guard.sh" 2>/dev/null || source /tmp/00-guard.sh >/de
 # (a caller that already holds the lock, e.g. the guard, exports VIPERS_OPS_LOCK_HELD=1)
 [ "${VIPERS_OPS_LOCK_HELD:-}" = 1 ] || { exec 9>"${VIPERS_OPS_LOCK:-/run/vipers-ops.lock}"; flock -w 600 9 || { echo "another maintenance job is running"; exit 1; }; export VIPERS_OPS_LOCK_HELD=1; }
 # a server switched to production mode (scripts/production-mode.sh) never runs demo tooling
-[ "$(cat "${VIPERS_PROFILE_FILE:-/opt/vipers/profile}" 2>/dev/null)" = production ] && { echo "refusing: production server (no demo accounts, demo reset or demo expiry)"; exit 1; }
+[ "$(cat "${VIPERS_PROFILE_FILE:-/opt/vipers/profile}" 2>/dev/null)" = production ] && [ "${ROLES_ONLY:-0}" != 1 ] && { echo "refusing: production server (no demo accounts, demo reset or demo expiry)"; exit 1; }
 set +e
 source /opt/vipers/secrets/vipers.env
 A="superman:$OPENMRS_OWNER_PASSWORD"; API=https://127.0.0.1:8443/openmrs/ws/rest/v1
