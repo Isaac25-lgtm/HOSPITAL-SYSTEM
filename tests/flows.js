@@ -161,9 +161,10 @@ async function invoice(last, items, pay) {
     }
     await page.goto(BILL + '/admin/invoices/create', { waitUntil: 'domcontentloaded' });
     await page.locator('button:has-text("New Customer")').first().click();
-    await page.locator('input[placeholder*="Search" i]:visible').last().fill(last);
-    await page.waitForTimeout(1500);
-    await page.locator(`text=${last}`).last().click();
+    // typed while the list is still loading, the search shows nothing: a person types the name again
+    const box = page.locator('input[placeholder*="Search" i]:visible').last(), hit = page.locator(`text=${last}`).last();
+    for (let i = 1; ; i++) { await box.fill(''); await box.pressSequentially(last, { delay: 30 }); if (await hit.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) break; if (i === 4) throw new Error('the patient is in Billing, but the search does not show them'); }
+    await hit.click();
     await page.waitForTimeout(1000);
     for (let i = 0; i < items.length; i++) {
       if (i > 0) { await page.locator('text=/Add New Item/i').first().click(); await page.waitForTimeout(700); }
