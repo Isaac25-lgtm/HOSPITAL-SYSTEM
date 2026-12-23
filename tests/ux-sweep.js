@@ -49,7 +49,14 @@ function evaluateScreen(isBilling) {
   const vis = e => { const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return r.width > 2 && r.height > 2 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05; };
   const mine = e => !!e.closest('#vipers-root');
   const label = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('title') || e.getAttribute('placeholder') || e.tagName).trim().replace(/\s+/g, ' ').slice(0, 40);
-  const out = { wayBack: 0, covered: [], cutoff: [], sideways: 0, onPhoto: [], ai: '' };
+  // the hospital's own name only (Crater's copyright line stays: its licence requires it): no name of the software it is built on, in text, titles, tips or picture descriptions
+  const NAMES = /\b(bahmni|openmrs|crater|thoughtworks|openelis|odoo)\b/i, names = new Set();
+  if (NAMES.test(document.title)) names.add('title: ' + document.title.slice(0, 60));
+  for (const e of document.querySelectorAll('body *')) {
+    for (const a of ['alt', 'title', 'placeholder', 'aria-label']) { const t = e.getAttribute(a); if (t && NAMES.test(t)) names.add(a + ': ' + t.slice(0, 60)); }
+    for (const c of e.childNodes) if (c.nodeType === 3 && NAMES.test(c.nodeValue) && !/copyright/i.test(c.nodeValue) && !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName)) names.add((vis(e) ? 'text: ' : 'hidden text: ') + c.nodeValue.trim().replace(/\s+/g, ' ').slice(0, 80));
+  }
+  const out = { names: [...names].slice(0, 5), wayBack: 0, covered: [], cutoff: [], sideways: 0, onPhoto: [], ai: '' };
   // Ask Vipers AI must be clearly visible on every screen: on screen, fully opaque, not covered, label showing
   const aiB = document.querySelector('#vipers-root .vp-ai-btn');
   if (!aiB || !vis(aiB)) out.ai = 'missing';
@@ -155,6 +162,7 @@ async function settle(page) {
         if (u.cutoff.length) problems.push('cut off: ' + u.cutoff.join('; '));
         if (u.sideways > 4) problems.push(`sideways scrolling ${u.sideways}px`);
         if (u.ai) problems.push('Ask Vipers AI ' + u.ai);
+        const shown = (u.names || []).filter(x => !/^hidden/.test(x)); if (shown.length) problems.push('other name: ' + shown.join('; '));
       }
       problems.forEach(p => FAILS.push(`${where}: ${p}`));
       console.log(`${problems.length ? 'FAIL' : 'PASS'} | ${where} | ${f}${problems.length ? ' | ' + problems.join(' | ') : ''}`);

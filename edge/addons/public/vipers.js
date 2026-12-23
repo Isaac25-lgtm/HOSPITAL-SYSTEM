@@ -556,8 +556,11 @@
   var CHROME_SEL = 'header, nav, footer, aside, h1, h2, h3, h4, label, button, th, option, legend, [role="menu"], [role="menuitem"], [role="tab"], ' +
     '.login, .cds--header, .cds--side-nav, .bx--header, .dashboard .apps, .app-name';
   var STANDALONE = /^\s*(powered by\s+)?(bahmni(\s+(emr|lite|clinic))?(\s+(login|home))?|crater)\s*[.:!]?\s*$/i;
+  // the product's name and nothing else ("Bahmni Home" on the older patient dashboard) is a label wherever it stands
+  var ONLY_NAME = /^\s*(powered by\s+)?bahmni(\s+(emr|lite|clinic))?(\s+(login|home))?\s*[.:!]?\s*$/i;
   function brandable(n) {
     var e = n.parentNode;
+    if (ONLY_NAME.test(n.nodeValue)) return true;
     if (!e.closest || e.closest(CLINICAL_SEL)) return false;
     if (e.closest(CHROME_SEL)) return true;
     // short labels such as "Bahmni Help" or "About Crater" (up to four words) outside clinical content
@@ -601,6 +604,15 @@
       var v = brandable(t) ? t.nodeValue.replace(BRAND_RE, BRAND).replace(/\bCrater\b/g, BRAND + ' Billing') : t.nodeValue;
       TEXT_FIXES.forEach(function (f) { v = v.replace(f[0], f[1]); });
       if (v !== t.nodeValue) t.nodeValue = v;
+    });
+  }
+  // hints, tips and labels read aloud: the same names in attributes
+  function brandAttrs(root) {
+    var list = (root.querySelectorAll ? root : document).querySelectorAll('[placeholder], [title], [aria-label], [alt]');
+    for (var i = 0; i < list.length; i++) ['placeholder', 'title', 'aria-label', 'alt'].forEach(function (a) {
+      var t = list[i].getAttribute(a);
+      if (!t || !/bahmni|openmrs/i.test(t)) return;
+      list[i].setAttribute(a, /identifier type created for use by/i.test(t) ? 'Patient number' : t.replace(BRAND_RE, BRAND).replace(/\bopenmrs\b/gi, BRAND));
     });
   }
   function brandImages(root) {
@@ -651,7 +663,7 @@
     for (var i = 0; i < links.length; i++) { links[i].href = '/vipers-assets/help.html'; links[i].target = '_blank'; }
   }
   function brandAll() {
-    try { brandTitle(); if (document.body) { brandNode(document.body); brandImages(document); brandHeader(); if (root) ensureSpacer(); } brandFavicon(); }
+    try { brandTitle(); if (document.body) { brandNode(document.body); brandImages(document); brandAttrs(document); brandHeader(); if (root) ensureSpacer(); } brandFavicon(); }
     catch (e) { /* never let the overlay break the host application */ }
   }
 
