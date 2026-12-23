@@ -556,6 +556,8 @@ html.vp-page-login .login .reg-header :is(h1, h2, label, .login-title) { color: 
   font: 600 14px/1 "IBM Plex Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif; cursor: pointer; }
 .vp-legacy-logout:hover { background: #b91c1c; }
 .vp-legacy-logout:disabled { opacity: .6; cursor: default; }
+a.vp-legacy-home { top: 9px; right: 134px; background: #0f766e; text-decoration: none; }
+a.vp-legacy-home:hover { background: #115e59; color: #fff; }
 .vp-legacy-logout.vp-ll-solid { box-shadow: 0 6px 18px -6px rgba(220,38,38,.75); }
 html.vp-dark .vp-legacy-logout { filter: invert(1) hue-rotate(180deg); }
 

@@ -1,5 +1,5 @@
 // Reusable UI flows (verified by the acceptance tests) used to seed the demonstration dataset.
-const { browser, login, passGate, BASE } = require('./lib');
+const { browser, login, passGate, showPasswordForm, BASE } = require('./lib');
 // Playwright's emulated phone viewport can mis-hit-test buttons near the page end; real taps are unaffected
 // (verified: elementFromPoint at the button centre is the button). Fall back to activating the element.
 async function press(locator) {
@@ -149,7 +149,7 @@ async function appointment(page, last, service, daysAhead, time, note, checkIn) 
 async function invoice(last, items, pay) {
   const { b, page } = await browser({ width: 1366, height: 900 });
   try {
-    await passGate(page, BILL + '/');
+    await passGate(page, BILL + '/'); await showPasswordForm(page);      // (the form stands behind the role card)
     await page.fill('input[type=email]', 'demo.cashier@vipers.demo');
     await page.fill('input[type=password]', 'everton');
     await page.click('button[type=submit]');

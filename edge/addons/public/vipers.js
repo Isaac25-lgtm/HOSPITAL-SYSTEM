@@ -968,7 +968,7 @@
   // ---------------- role ----------------
   var ROLE_BY_USER = { 'demo.reception': 'Receptionist', 'demo.doctor': 'Doctor', 'demo.lab': 'Laboratory technician', 'demo.cashier': 'Cashier', 'demo.admin': 'Demo administrator', 'demo.nurse': 'Ward nurse' };
   // Biostatistics is for roles with this privilege (the server checks it again for the data itself)
-  var STATS_PRIVILEGE = 'app:vipers-biostatistics', statsAllowed = false;
+  var STATS_PRIVILEGE = 'app:vipers-biostatistics', statsAllowed = false, clinicalAllowed = false;
   // staff of a hospital have usernames of their own: their role says who they are
   var ROLE_BY_ROLE = [['VIPERS Demo Admin', 'Demo administrator'], ['VIPERS Doctor', 'Doctor'], ['VIPERS Ward Nurse', 'Ward nurse'], ['VIPERS Lab Technician', 'Laboratory technician'], ['VIPERS Receptionist', 'Receptionist'], ['VIPERS Cashier', 'Cashier']];
   function roleOf(u) {
@@ -983,6 +983,7 @@
       .then(function (s) {
         var u = s && s.user;
         if (u && u.username) role = roleOf(u);
+        clinicalAllowed = !!u && ((u.privileges || []).some(function (p) { return p.name === 'app:clinical'; }) || (u.roles || []).some(function (r) { return r.name === 'System Developer'; }));
         statsAllowed = !!u && ((u.privileges || []).some(function (p) { return p.name === STATS_PRIVILEGE; }) || (u.roles || []).some(function (r) { return r.name === 'System Developer'; }));
       })
       .catch(function () {});
@@ -1189,7 +1190,8 @@
   // Each refresh reads every figure afresh (ctx.beds() shares one bed-occupancy request between the two bed figures of
   // that refresh only - nothing is cached across refreshes, failures included).
   var STATS = {
-    inClinic: { label: 'Patients in clinic now', icon: 'people', go: '/bahmni/clinical/#/default/patient/search',
+    // (who may not open Clinical - Reception, Laboratory, Cashier - goes to the patient search of Registration)
+    inClinic: { label: 'Patients in clinic now', icon: 'people', go: function () { return clinicalAllowed ? '/bahmni/clinical/#/default/patient/search' : '/bahmni/registration/#/search'; },
       get: function () { return getJson('/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid)&limit=100').then(function (j) { return j.results.length >= 100 ? '100+' : j.results.length; }); } },
     visitsToday: { label: 'Visits started today', icon: 'pulse', go: '/bahmni/registration/#/search',
       // the server filters by start date (counting within a fixed first page would miss visits on a busy system)
@@ -1264,7 +1266,7 @@
       var s = STATS[key];
       var num = el('span', { class: 'vp-stat-num', text: '0' }), ico = el('span', { class: 'vp-stat-ico', 'aria-hidden': 'true' });
       ico.innerHTML = pmIcon(s.icon, 24);
-      var card = el('a', { class: 'vp-stat vp-loading', href: s.go, role: 'listitem' }, [num, el('span', { class: 'vp-stat-label', text: s.label }), ico]);
+      var card = el('a', { class: 'vp-stat vp-loading', href: typeof s.go === 'function' ? s.go() : s.go, role: 'listitem' }, [num, el('span', { class: 'vp-stat-label', text: s.label }), ico]);
       dash.appendChild(card);
       return { stat: s, card: card, num: num, loaded: false };
     });
@@ -1664,17 +1666,19 @@
   // log out. Where that header's right end is empty and no Log out is visible, add a small Log out button there.
   var deniedAt = null;
   function legacyLogout() {
-    var btn = document.getElementById('vp-legacy-logout');
+    var btn = document.getElementById('vp-legacy-logout'), home = document.getElementById('vp-legacy-home');
     var bar = BILLING ? null : document.querySelector('.opd-header-wrapper');
     var r = bar && bar.getBoundingClientRect();
     var legacyApp = !BILLING && /^\/(bahmni|appointments)\//.test(location.pathname) && !/^\/bahmni\/home\//.test(location.pathname);
     // an app the role may not use (e.g. Reception opening Clinical by link) shows only "doesn't have the relevant
-    // privilege" on a blank page: no header, so no way out. Offer Log out there too (top right), until the page changes.
+    // privilege" on a blank page: no header, so no way out. Offer Home and Log out there too (top right), until the page changes.
     if (legacyApp && !r && document.body && (deniedAt === location.href ||
         (document.body.textContent || '').indexOf('have the relevant privilege') >= 0)) {
       deniedAt = location.href;
       r = { top: 0, height: 52, right: innerWidth };
     } else if (deniedAt && deniedAt !== location.href) deniedAt = null;
+    if (deniedAt === location.href && !home) document.body.appendChild(el('a', { id: 'vp-legacy-home', class: 'vp-legacy-logout vp-legacy-home vp-ll-solid', href: '/bahmni-v2/home/', text: 'Home' }));
+    else if (deniedAt !== location.href && home) home.parentNode.removeChild(home);
     var ok = r && r.height >= 30 && r.top < 10 && legacyApp;
     if (ok) {
       var shown = [].some.call(document.querySelectorAll('a, button, li'), function (e) {

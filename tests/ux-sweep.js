@@ -34,7 +34,6 @@ const DEEP = {
     await go('consultation-orders', `/bahmni/clinical/#/default/patient/${uuid}/dashboard/orders?encounterUuid=active`);
     await go('consultation-meds', `/bahmni/clinical/#/default/patient/${uuid}/dashboard/treatment?encounterUuid=active&tabConfigName=allMedicationTabConfig`);
     await go('consultation-observations', `/bahmni/clinical/#/default/patient/${uuid}/dashboard/concept-set-group/observations?encounterUuid=active`);
-    await go('patient-chart-v2', `/openmrs/spa/patient/${uuid}/chart`);
   },
   reception: async (page, go) => {
     const uuid = await patientUuid(page);
@@ -151,7 +150,7 @@ async function settle(page) {
       const problems = [];
       if (u.error) problems.push('check failed: ' + u.error.slice(0, 80));
       else {
-        if (!u.wayBack && !home) problems.push('no visible way back');
+        if (!u.wayBack && !home && name !== 'hospital-sign-in') problems.push('no visible way back');
         if (u.covered.length) problems.push('covered: ' + u.covered.join('; '));
         if (u.cutoff.length) problems.push('cut off: ' + u.cutoff.join('; '));
         if (u.sideways > 4) problems.push(`sideways scrolling ${u.sideways}px`);

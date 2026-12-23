@@ -14,7 +14,7 @@ const run = async (label, fn, page) => { const t = Date.now(); try { const r = a
   if (uuid) {
     await withUser('demo.doctor', 'arsenal', page => run('Phone: consultation (diagnosis, lab order, prescription, vitals) saved', async () => {
       await consult(page, uuid, { diagnoses: [['Falciparum', 'Falciparum malaria', 'Confirmed']], tests: [['Malaria', 'Rapid test for malaria']],
-        meds: [{ q: 'Artemether', drug: 'Artemether 20 mg + Lumefantrine 120 mg (Tablet)', dose: 4, unit: 'Tablet', freq: 'Twice a day', days: 3 }], vitals: [100, 97, 20, 101.0, 114, 74] });
+        meds: [{ q: 'Artemether', drug: 'Artemether 20 mg + Lumefantrine 120 mg (Tablet)', dose: 4, unit: 'Tablet', freq: 'Twice a day', days: 3 }], vitals: [100, 97, 20, 38.3, 114, 74] });
       await shot(page, 'mob-2-consult-saved');
     }));
     await withUser('demo.lab', 'chelsea', page => run('Phone: lab result entry', async () => { await labResult(page, uuid, 'Rapid test for malaria', 'Negative', false); await shot(page, 'mob-3-lab'); }));
