@@ -204,6 +204,13 @@ servers. If the repository becomes private, the server needs a read-only deploy 
 - Do not touch the owner's other Google Cloud projects. Keep Crater's copyright line.
 - Commit after every phase and update this file. Ask before changing `main`.
 
+## 6a. Now with Codex (23 Dec)
+
+The owner asked Codex to audit everything before people continue testing: [CODEX-AUDIT-HANDOFF-2026-12-23.md](CODEX-AUDIT-HANDOFF-2026-12-23.md).
+Its report will be `docs/PRODUCTION-AUDIT-2026-12-23.md`. Do not change the application while the audit runs, unless the owner asks.
+The demo and the newest package are `d34bc999594f`: Home figures open only screens the role may use (`wf-home-cards.js`), and a refused
+page offers Home and Log out.
+
 ## 7. Waiting for the owner
 
 - The two owner passwords (OpenMRS `superman`, Crater owner) should be changed; the owner said "for now no password" (22 Dec): do not keep asking. They were visible in the server's process list while
