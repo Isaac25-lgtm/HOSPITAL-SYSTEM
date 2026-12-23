@@ -52,5 +52,13 @@ W=$B/web-guard; mkdir -p "$W"; fix_type "$W/appointment.js"
 docker run --rm --network none --entrypoint cat "bahmni/appointments:$(tag "${V:-APPOINTMENTS_IMAGE_TAG}" 1.2.0)" /usr/local/apache2/htdocs/appointments/appointment.js > "$W/stock.js" \
   && python3 "$(dirname "$GUARD")/appointments-dates.py" < "$W/stock.js" > "$W/new.js" && [ -s "$W/new.js" ] || { echo "ABORT: no day-first appointment form"; rm -f "$W/new.js"; exit 1; }
 cmp -s "$W/new.js" "$W/appointment.js" || cat "$W/new.js" > "$W/appointment.js"; rm -f "$W/new.js" "$W/stock.js"; chmod 644 "$W/appointment.js"
+# The main proxy (Apache) kept idle connections to the services for as long as it liked; OpenMRS closes them after 20 seconds, others
+# after 5. A question sent in that very moment got error 502 (seen twice on 23 Dec 2026). With ttl=3 a connection idle for more
+# than 3 seconds is never used again. Nothing is asked twice, so nothing can be saved twice.
+V=$( (grep -ohE 'bahmni/proxy:\$\{[A-Z_]+' /opt/vipers/bahmni-docker/bahmni-lite/docker-compose.yml 2>/dev/null || true) | head -1 | sed 's/.*{//'); fix_type "$W/bahmni-proxy.conf"
+docker run --rm --network none --entrypoint cat "bahmni/proxy:$(tag "${V:-PROXY_IMAGE_TAG}" 2.0.0)" /usr/local/apache2/conf/bahmni-proxy.conf > "$W/proxy.stock" \
+  && sed -E 's#^([[:space:]]*ProxyPass[[:space:]]+/[^[:space:]]*[[:space:]]+http://[^[:space:]]+)[[:space:]]*$#\1 ttl=3#' "$W/proxy.stock" > "$W/proxy.new" \
+  && grep -qE '^[[:space:]]*ProxyPass[[:space:]]+/openmrs[[:space:]]+http://openmrs:8080/openmrs ttl=3$' "$W/proxy.new" || { echo "ABORT: the main proxy's settings are not as expected"; exit 1; }
+cmp -s "$W/proxy.new" "$W/bahmni-proxy.conf" || cat "$W/proxy.new" > "$W/bahmni-proxy.conf"; rm -f "$W/proxy.stock" "$W/proxy.new"; chmod 644 "$W/bahmni-proxy.conf"
 chmod 644 "$TPL" "$CONF"
 echo "mount sources ready: $(basename "$TPL"), $(basename "$CONF"), Crater money guard"

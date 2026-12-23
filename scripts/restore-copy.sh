@@ -13,13 +13,12 @@ X=$(mktemp -d /opt/vipers/restore-XXXXXX); trap 'rm -rf "$X"' EXIT
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -pass env:BACKUP_KEY -in "$F" 2>/dev/null | tar -xf - -C "$X" 2>/dev/null || { echo "can not be opened: wrong key or damaged file"; exit 1; }
 mv "$X/server" "$X.server"; trap 'rm -rf "$X" "$X.server"' EXIT
 source $S/backup-verify.sh; verify_backup "$X" || { echo "the copy is not complete"; exit 1; }
-[ -s "$X.server/vipers.env" ] || { echo "the copy does not hold the server part"; exit 1; }
+server_part_ok "$X.server" || { echo "the copy is not complete"; exit 1; }
 echo "the copy is complete: $(basename "$F")"; [ "$A" = check ] && exit 0
 if [ "${YES:-}" != REPLACE ]; then read -rp "This replaces ALL patients, visits and bills on this server. Type REPLACE to continue: " Y; [ "$Y" = REPLACE ] || { echo "nothing was changed"; exit 1; }; fi
 exec 9>/run/vipers-ops.lock; flock -w 900 9 || { echo "another maintenance job is running"; exit 1; }
-# 1. what is on this server now (backup.sh takes the lock itself)
-flock -u 9; bash $S/backup.sh before-restore > /var/log/vipers-restore.log 2>&1 && echo "present records saved as \"before-restore\"" || { echo "the present records could not be saved; nothing was changed (see /var/log/vipers-restore.log)"; exit 1; }
-flock -w 900 9; export VIPERS_OPS_LOCK_HELD=1
+# 1. what is on this server now (under the same lock)
+export VIPERS_OPS_LOCK_HELD=1; bash $S/backup.sh before-restore > /var/log/vipers-restore.log 2>&1 && echo "present records saved as \"before-restore\"" || { echo "the present records could not be saved; nothing was changed (see /var/log/vipers-restore.log)"; exit 1; }
 # 2. the system's own passwords belong to the records: the restored accounts expect them. The database passwords stay this server's.
 cp /opt/vipers/secrets/vipers.env "/opt/vipers/secrets/vipers.env.before-restore"
 for k in OPENMRS_OWNER_PASSWORD CRATER_OWNER_PASSWORD; do v=$(grep "^$k=" "$X.server/vipers.env" | cut -d= -f2-); [ -n "$v" ] || { echo "$k missing in the copy"; exit 1; }
@@ -34,7 +33,7 @@ if [ -f /opt/vipers/edge/lan.env ]; then source /opt/vipers/edge/lan.env; bash $
 [ ! -s "$X.server/site.json" ] || install -m 644 "$X.server/site.json" /opt/vipers/edge/addons/public/site.json
 source /opt/vipers/secrets/vipers.env; source $S/auth-check.sh
 for i in $(seq 1 60); do omrs_auth superman "$OPENMRS_OWNER_PASSWORD" https://127.0.0.1:8443/openmrs/ws/rest/v1 && break; sleep 5; [ $i != 60 ] || { echo "RESTORED, but the owner account does not sign in"; exit 1; }; done
-for i in $(seq 1 18); do vipers settle; W=$(services_ok) && break; sleep 10; [ $i != 18 ] || { echo "RESTORED, but not everything works: $W"; exit 1; }; done
+for i in $(seq 1 30); do vipers settle; W=$(services_ok) && break; sleep 10; [ $i != 30 ] || { echo "RESTORED, but not everything works: $W"; exit 1; }; done
 bash $S/clinic-policy.sh; bash $S/crater-policy.sh; rm -f /var/lib/vipers/stats-fingerprint
 O() { docker exec -e MYSQL_PWD="$MYSQL_ROOT_PASSWORD" bahmni-lite-openmrsdb-1 mysql -uroot openmrs -N -e "$1" 2>/dev/null; }
 echo "RESTORED: $(O 'select count(*) from patient where voided=0') patients, $(O 'select count(*) from visit where voided=0') visits, last entry $(O 'select max(date_created) from encounter')"

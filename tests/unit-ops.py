@@ -1,6 +1,6 @@
 """Local shell fault tests; never runs Docker, gcloud, iptables or live operations."""
 from pathlib import Path
-import gzip, hashlib, io, os, re, subprocess, tarfile, tempfile
+import gzip, hashlib, io, json, os, re, subprocess, tarfile, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASH = 'C:/Program Files/Git/bin/bash.exe' if os.name == 'nt' else 'bash'
@@ -170,27 +170,88 @@ assert reset.index('vipers dc restart proxy') > reset.index('vipers dc restart c
 assert reset.index('HARDEN_ONLY=') < reset.index('restore-copy.sh does the rest') and 'services_ok' in (ROOT/'scripts/restore-copy.sh').read_text() and 'services_ok' in (ROOT/'scripts/install-offline.sh').read_text()
 print('PASS | restore uses only the verified inventory: unlisted (corrupt or valid) archives, stray entries and unknown volumes are refused')
 
-# a Billing sync with a useless session is noticed (its real messages, 22 Dec), a healthy or just started one is not
+# The Billing sync is judged by what it has done; what can not be read is never good (Codex audit 23 Dec 2026, finding 1)
 with tempfile.TemporaryDirectory(prefix='vipers-sync-') as tmp:
-    d = Path(tmp); (d/'bin').mkdir()
-    (d/'bin'/'docker').write_text('#!/bin/bash\ncase "$1" in inspect) echo "$STARTED";; logs) echo "$LINE";; esac\n', newline='\n'); (d/'bin'/'docker').chmod(0o755)
-    def sync(line, started): return bash('export PATH="$1:$PATH" LINE="$3" STARTED="$(date -u -d "$4" +%Y-%m-%dT%H:%M:%S.123456789Z)"; source "$2"; sync_stuck && echo stuck; sync_ok && echo ok; true', d/'bin', ROOT/'scripts/auth-check.sh', line, started).stdout.split()
-    assert sync('Caused by: java.lang.RuntimeException: Unexpected response status 302', '10 minutes ago') == ['stuck']
-    assert sync('WebClientsException: Could not authenticate with OpenMRS', '10 minutes ago') == ['stuck']
-    assert sync('INFO processing feed', '10 minutes ago') == ['ok']
-    assert sync('INFO started', '5 seconds ago') == [], 'a sync started a moment ago has proven nothing yet'
-print('PASS | a stuck Billing sync is noticed; a healthy one is left alone; a just started one does not count as working yet')
+    d = Path(tmp); (d/'bin').mkdir(); (d/'secrets').mkdir(); (d/'secrets'/'vipers.env').write_text('MYSQL_ROOT_PASSWORD=x\nCRATER_DB_PASSWORD=x\n', newline='\n')
+    # an imitated docker: each database answers what the case says; "BROKEN" = no answer
+    (d/'bin'/'docker').write_text(r"""#!/bin/bash
+say() { [ "$1" != BROKEN ] || exit 1; printf '%s\n' "$1"; }
+case "$*" in
+  *StartedAt*) say "$STARTED";; *LogPath*) say "$LOGFILE";;
+  *crater-atomfeed-db-1*) say "$FEED";; *openmrsdb-1*event_records*) say "$EVENTS";; *openmrsdb-1*patient_identifier*) say "$IDS";; *craterdb-1*) say "$HAVE";;
+esac""", newline='\n'); (d/'bin'/'docker').chmod(0o755)
+    U = '287170ea-b53c-4713-b7dc-4c72578e67ab'
+    def sync(line='nothing special', started='10 minutes ago', feed='0 ' + U, events='9 0 0 1', ids='ABC1\nABC2', have='2', logfile=True):
+        (d/'log').write_text(json.dumps({'log': 'INFO older', 'time': '2020-01-01T00:00:00.1Z'}) + '\n' + json.dumps({'log': line + '\n', 'time': '2999-01-01T00:00:00.1Z'}) + '\n', newline='\n')
+        r = bash('export PATH="$1:$PATH" VIPERS_ROOT="$3" FEED="$4" EVENTS="$5" IDS="$6" HAVE="$7"; export STARTED="$(date -u -d "$8" +%Y-%m-%dT%H:%M:%S.123456789Z)"; [ "$9" = 0 ] && export LOGFILE=BROKEN || export LOGFILE="$3/log"; '
+                 'source "$2"; echo "$(sync_state)"; sync_stuck && echo stuck; sync_ok && echo good; true', d/'bin', ROOT/'scripts/auth-check.sh', d, feed, events, ids, have, started, int(logfile))
+        return r.stdout.split('\n')[0], 'stuck' in r.stdout.split(), 'good' in r.stdout.split()
+    assert sync() == ('ok', False, True), sync()
+    assert sync(feed='0 ', events='0 0 0 0', ids='') == ('idle', False, True), 'a new hospital without patients'
+    assert sync(events='9 3 900 1') == ('behind 3 900', True, False), 'three events waiting for 15 minutes behind a quiet log'
+    assert sync(feed='0 ', events='4 4 400 0') == ('behind 4 400', True, False), 'never read anything'
+    assert sync(events='9 1 40 1') == ('ok', False, True), 'an event of this minute is not late'
+    assert sync(events='9 3 900 1', started='60 seconds ago') == ('behind 3 900', False, False), 'just started: gets time, but is not called good'
+    assert sync(feed='2 ' + U)[0::2] == ('failed 2', False) and sync(have='1')[0::2] == ('missing 1', False), 'a registration without a customer'
+    for broken in ('feed', 'events', 'ids', 'have'):
+        st = sync(**{broken: 'BROKEN'}); assert st[0].startswith('unknown') and not st[2] and not st[1], (broken, st)
+    assert sync(events='9 0 0 0')[0].startswith('unknown'), 'the last event is not of this hospital'
+    assert sync(logfile=False) == ('ok', False, False), 'an unreadable log is not a good sign'
+    for line in ('Caused by: java.lang.RuntimeException: Unexpected response status 302', 'WebClientsException: Could not authenticate with OpenMRS'):
+        assert sync(line) == ('ok', True, False), line
+    assert sync(started='5 seconds ago')[2] is False, 'a sync started a moment ago has proven nothing yet'
+print('PASS | Billing sync judged by its progress: late events, failed events, registrations without a customer and unreadable evidence are never called good')
+
+# The server part of the second copy: every missing or changed piece is refused, when it is made and when it is checked (finding 2)
+with tempfile.TemporaryDirectory(prefix='vipers-server-') as tmp:
+    d = Path(tmp); root = d/'root'
+    for sub_ in ('secrets/lan-ca', 'edge/addons/public', 'hospital'): (root/sub_).mkdir(parents=True)
+    (root/'profile').write_text('production\n', newline='\n'); (root/'secrets/vipers.env').write_text('OPENMRS_OWNER_PASSWORD=a\nCRATER_OWNER_PASSWORD=b\n', newline='\n')
+    (root/'edge/lan.env').write_text('LAN_IP=10.0.0.2\nLAN_HOST=vipers.local\nLAN_BILLING=vipers-billing.local\n', newline='\n'); (root/'edge/addons/public/site.json').write_text('{"mode":"production"}'); (root/'hospital/answers.env').write_text('HOSP=x\n', newline='\n')
+    r = bash('cd "$1" && for n in root other; do openssl ecparam -name prime256v1 -genkey -noout -out $n.key && MSYS_NO_PATHCONV=1 openssl req -x509 -new -key $n.key -subj /CN=t -out $n.crt; done', root/'secrets/lan-ca'); assert r.returncode == 0, r.stderr
+    make = lambda: bash('export VIPERS_ROOT="$2"; source "$1"; rm -rf "$3"; server_part_make "$3"', ROOT/'scripts/backup-verify.sh', root, d/'copy')
+    good = lambda: bash('source "$1"; server_part_ok "$2"', ROOT/'scripts/backup-verify.sh', d/'copy').returncode == 0
+    r = make(); assert r.returncode == 0 and good(), (r.stdout, r.stderr); assert (d/'copy/KIND').read_text().strip() == 'lan-live' and not (d/'copy/lan-ca/other.key').exists()
+    for gone in ('vipers.env', 'KIND', 'lan.env', 'lan-ca/root.key', 'lan-ca/root.crt', 'site.json', 'hospital/answers.env', 'SERVER-MANIFEST'):
+        assert make().returncode == 0; (d/'copy'/gone).unlink(); assert not good(), 'a copy without %s was accepted' % gone
+        assert make().returncode == 0; (d/'copy'/gone).write_text('changed'); assert not good(), 'a changed %s was accepted' % gone
+    assert make().returncode == 0; (d/'copy/extra').write_text('x'); assert not good(), 'an unlisted file was accepted'
+    for gone in ('secrets/vipers.env', 'secrets/lan-ca/root.key', 'secrets/lan-ca/root.crt', 'edge/addons/public/site.json'):
+        keep = (root/gone).read_bytes(); (root/gone).unlink(); assert make().returncode != 0, 'a server without %s made a "complete" copy' % gone; (root/gone).write_bytes(keep)
+    keep = (root/'secrets/lan-ca/root.key').read_bytes(); (root/'secrets/lan-ca/root.key').write_bytes((root/'secrets/lan-ca/other.key').read_bytes()); assert make().returncode != 0, 'key of another certificate'; (root/'secrets/lan-ca/root.key').write_bytes(keep)
+    (root/'edge/lan.env').unlink(); (root/'profile').write_text('public-demo\n'); assert make().returncode == 0 and (d/'copy/KIND').read_text().strip() == 'online'
+bc, rc = (ROOT/'scripts/backup-copy.sh').read_text(), (ROOT/'scripts/restore-copy.sh').read_text()
+assert 'server_part_make "$X/server"' in bc and bc.index('server_part_ok "$X/back/server"') < bc.index('mv "$DIR/$N.part"') and rc.index('server_part_ok "$X.server"') < rc.index('the copy is complete')
+print('PASS | second copy: the server part has its own list; each missing, changed, unlisted or mismatched piece is refused when made, read back and restored')
+
+# The runner forgives only the errors a suite names (finding 4)
+with tempfile.TemporaryDirectory(prefix='vipers-verdict-') as tmp:
+    rt = (ROOT/'scripts/run-test.sh').read_text().replace('\r', ''); code = 'RC=0; BAD=0; OUTF="$1"; ' + rt[rt.index('verdict() {'):]
+    def verdict(*lines):
+        f = Path(tmp)/'out'; f.write_text('\n'.join(lines + ('PASS | x', 'ALL PASSED')) + '\n', newline='\n'); return bash(code, f).returncode
+    E, W = 'EXPECT_ERRORS 500 GET [^ ]+/fhir2/R4/Encounter$ :: refused by OpenMRS', 'SERVERERROR | 500 GET https://h/openmrs/ws/fhir2/R4/Encounter'
+    assert verdict() == 0 and verdict(W) == 1 and verdict(E, W, W) == 0
+    assert verdict(E, 'SERVERERROR | 502 GET https://h/openmrs/ws/fhir2/R4/Encounter') == 1 and verdict(E, W, 'SERVERERROR | 500 GET https://h/openmrs/ws/rest/v1/visit') == 1
+    assert verdict(E, 'PAGEERROR | x') == 1 and verdict('EXPECT_ERRORS anything goes', W) == 1 and verdict('EXPECT_ERRORS anything goes') == 1
+print('PASS | runner: an expected error is forgiven only by its own address and number; any other server or page error fails the suite')
+
+# One lock over the whole installation, update and restore (finding 6)
+io, bk_, pm_ = ((ROOT/'scripts'/n).read_text().replace('\r', '') for n in ('install-offline.sh', 'backup.sh', 'production-mode.sh'))
+assert io.index('flock -n 9 ||') < io.index('export VIPERS_OPS_LOCK_HELD=1') < io.index('bash $S/backup.sh before-update') and 'flock -u 9' not in io + rc
+assert all('[ "${VIPERS_OPS_LOCK_HELD:-}" = 1 ] || { exec 9>/run/vipers-ops.lock' in x for x in (bk_, pm_)) and io.index('"$ST/updating"') < io.index('putting version $NEWV')
+print('PASS | installation, update and restore hold the maintenance lock from start to end; an interrupted update keeps the version to go back to')
 
 # D03: mount sources are files before the first start (also replacing an empty directory Docker made earlier)
 with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     d = Path(tmp); (d/'bin').mkdir(); br = d/'branding'
     (d/'bin'/'docker').write_text('#!/bin/bash\ncase "$*" in *bahmni/reports*) printf "openmrs.service.password=default\\nother=1\\n";; '
                                   '*crater-nginx*) printf "server {\\n  access_log /var/log/nginx/access.log;\\n}\\n";; '
-                                  '*bahmni/appointments*) cat "$STOCK/appointment.js";; *"crater-php"*" -l") cat > /dev/null;; *crater-php*) cat "$STOCK/$(basename "${@: -1}")";; *) exit 1;; esac\n', newline='\n')
+                                  '*bahmni/proxy*) cat "$STOCK/proxy.conf";; *bahmni/appointments*) cat "$STOCK/appointment.js";; *"crater-php"*" -l") cat > /dev/null;; *crater-php*) cat "$STOCK/$(basename "${@: -1}")";; *) exit 1;; esac\n', newline='\n')
     stock = d/'stock'; stock.mkdir()
     (stock/'PaymentsController.php').write_text('<?php\nclass P\n{\n        $payment = Payment::createPayment($request);\n        $payment = $payment->updatePayment($request);\n        Payment::deletePayments($request->ids);\n}\n', newline='\n')
     (stock/'InvoicesController.php').write_text('<?php\nclass I\n{\n        $invoice = Invoice::createInvoice($request);\n}\n', newline='\n')
     (stock/'GeneratesPdfTrait.php').write_text('<?php\ntrait T\n{\n        return response()->make($pdf->stream(), 200, [\n}\n', newline='\n')
+    (stock/'proxy.conf').write_text('ProxyPass /openmrs http://openmrs:8080/openmrs\nProxyPassReverse /openmrs http://openmrs:8080/openmrs\nProxyPass /grafana ws://grafana:3000/grafana\n', newline='\n')
     Q = '\\"'
     (stock/'appointment.js').write_text(('u=n.format(@MM/DD/YYYY@);s=void 0===l?@m/d/Y@:l;dateFormat:@m/d/Y@,locale:;placeholder:@mm/dd/yyyy@;' + 'x.format(@MM-DD-YYYY@);' * 8).replace('@', Q), newline='\n')
     for q in ('PaymentRequest', 'InvoicesRequest'): (stock/(q + '.php')).write_text('<?php\nclass Q\n{\n}\n', newline='\n')
@@ -201,6 +262,7 @@ with tempfile.TemporaryDirectory(prefix='vipers-d03-') as tmp:
     r = run(); assert r.returncode == 0, (r.stdout, r.stderr)
     assert tpl.is_file() and 'openmrs.service.password=${REPORTS_SERVICE_PASSWORD}' in tpl.read_text()
     assert conf.is_file() and 'access_log /var/log/nginx/access.log vipers_noquery;' in conf.read_text()
+    assert (br/'web-guard'/'bahmni-proxy.conf').read_text() == 'ProxyPass /openmrs http://openmrs:8080/openmrs ttl=3\nProxyPassReverse /openmrs http://openmrs:8080/openmrs\nProxyPass /grafana ws://grafana:3000/grafana\n'
     aj = (br/'web-guard'/'appointment.js').read_text()
     assert 'dd/mm/yyyy' in aj and aj.count('DD-MM-YYYY') == 8 and 'm/d/Y' not in aj.replace('d/m/Y', ''), aj
     pc = (br/'crater-guard'/'PaymentsController.php').read_text()

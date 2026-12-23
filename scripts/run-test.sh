@@ -33,8 +33,12 @@ grep -qE '^FAIL( |$)' "$OUTF" && BAD=1
 grep -qE '^PASS ' "$OUTF" || verdict "no check passed"
 grep -qE '^(RESULTS |ALL PASSED|RESULT:|END |=== )' "$OUTF" || verdict "the suite did not reach its end"
 O=$(grep '^OUTSIDE ' "$OUTF" | head -3 | tr '\n' ';'); [ -z "$O" ] || verdict "pages asked the internet: $O"
-if ! grep -q '^EXPECT_ERRORS ' "$OUTF"; then
-  E=$(grep -E '^(PAGEERROR|SERVERERROR) \| ' "$OUTF" | sort | uniq -c | sort -rn | head -3 | sed 's/^ *//' | tr '\n' ';' | cut -c1-400)
+# a suite that causes errors on purpose names them: "EXPECT_ERRORS <pattern> :: <why>"; only lines "SERVERERROR | <pattern>" are
+# forgiven. Until 23 Dec 2026 the word alone switched this check off for the whole suite (Codex audit)
+X=$(sed -n 's/^EXPECT_ERRORS \(.*\) :: .*/\1/p' "$OUTF" | paste -sd'|')
+grep '^EXPECT_ERRORS ' "$OUTF" | grep -v ' :: ' > /dev/null && verdict "EXPECT_ERRORS without a pattern"
+{
+  E=$(grep -E '^(PAGEERROR|SERVERERROR) \| ' "$OUTF" | { [ -n "$X" ] && grep -vE "^SERVERERROR \| ($X)" || cat; } | sort | uniq -c | sort -rn | head -3 | sed 's/^ *//' | tr '\n' ';' | cut -c1-400)
   [ -z "$E" ] || verdict "errors in the pages: $E"
-fi
+}
 exit "$BAD"

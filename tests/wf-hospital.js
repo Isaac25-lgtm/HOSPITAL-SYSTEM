@@ -3,7 +3,6 @@
 const { browser, login, shot } = require('./lib'); let bad = 0;
 const ok = (s, p, n = '') => { if (!p) bad++; console.log(`${p ? 'PASS' : 'FAIL'} | ${s}${n ? ' | ' + n : ''}`); };
 const IP = process.env.IP, NAME = (process.env.HOSPITAL || '').replace(/_/g, ' '), H = 'https://vipers.local', B = 'https://vipers-billing.local', S = JSON.parse(process.env.STAFF);
-console.log('EXPECT_ERRORS refused sign-ins are part of this test');
 (async () => {
   const { b, page } = await browser({ width: 1366, height: 860 }); const words = () => page.evaluate(() => document.body.innerText);
   const outside = new Set(); const left = r => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && !['vipers.local', 'vipers-billing.local', IP].includes(u.hostname)) outside.add(u.hostname); }; page.on('response', r => left(r.request())); page.on('requestfailed', r => { if (!/csp/i.test((r.failure() || {}).errorText || '')) left(r); });

@@ -5,7 +5,8 @@
 # NOTE: backups live on the server's own disk; copy them off the server for disaster recovery.
 source "$(dirname "$0")/00-guard.sh" 2>/dev/null || { [ "$(uname -s)" = Linux ] || exit 1; }
 set -euo pipefail
-exec 9>/run/vipers-ops.lock; flock -w 600 9 || { echo "another maintenance job is running"; exit 1; }
+# (a caller that already holds the lock - an update or a restore - exports VIPERS_OPS_LOCK_HELD=1)
+[ "${VIPERS_OPS_LOCK_HELD:-}" = 1 ] || { exec 9>/run/vipers-ops.lock; flock -w 600 9 || { echo "another maintenance job is running"; exit 1; }; }
 source /opt/vipers/secrets/vipers.env
 NAME="${1:-$(date +%Y%m%d-%H%M)}"
 [[ "$NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || { echo 'invalid backup name'; exit 1; }

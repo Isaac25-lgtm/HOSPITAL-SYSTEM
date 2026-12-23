@@ -46,7 +46,7 @@ precheck() {
 import ast,glob
 for f in glob.glob(\"scripts/*.py\"): ast.parse(open(f,encoding=\"utf-8-sig\").read(),f)" && python -I tests/unit-ops.py && python -I tests/unit-reconcile.py && python -I tests/unit-stats-build.py' > $R/unit.log 2>&1 || { say "python checks failed"; grep -E "FAIL|Error" $R/unit.log | tail -3; return 1; }
   docker run --rm --network none -v "$D":/k:ro vipers/addons:1 sh -c 'cd /k && for f in edge/addons/*.js edge/addons/public/*.js edge/addons/public/stats/*.js tests/*.js; do node --check $f || exit 1; done' >> $R/unit.log 2>&1 || { say "script syntax"; tail -4 $R/unit.log; return 1; }
-  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor unit-allergy unit-hosts unit-names unit-hospital-text; do
+  for t in unit-ai unit-reset unit-stats-api unit-trial unit-trial-admission unit-trial-recovery unit-fhir-gate unit-account-gate unit-visitor unit-allergy unit-hosts unit-names unit-hospital-text unit-stats-refusal; do
     [ -f "$D/tests/$t.js" ] || continue
     docker run --rm --network none -v "$D/edge/addons":/app:ro -v "$D/tests":/t:ro -v "$D/edge":/edge:ro vipers/addons:1 node /t/$t.js >> $R/unit.log 2>&1 || { say "$t failed"; grep -E '^FAIL|Error' $R/unit.log | tail -3; return 1; }
   done
@@ -98,7 +98,7 @@ healthy() {
     sleep 5; [ "$i" != 40 ] || { say "the demo or billing does not answer"; return 1; }
   done
   down=$(vipers dc ps -a --format '{{.Service}} {{.State}}' 2>/dev/null | awk '$2!="running"{print $1}' | tr '\n' ' '); [ -z "$down" ] || { say "not running: $down"; return 1; }
-  t=$( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 24); do vipers settle > /dev/null; W=$(services_ok) && exit 0; sleep 5; done; echo "$W" ); [ -z "$t" ] || { say "$t"; return 1; }
+  t=$( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 50); do vipers settle > /dev/null; W=$(services_ok) && exit 0; sleep 5; done; echo "$W" ); [ -z "$t" ] || { say "$t"; return 1; }
   [ "$(curl -s -m 20 https://$HOST/vipers-assets/vipers.js | md5sum | cut -c1-32)" = "$(md5sum < "$D/edge/addons/public/vipers.js" | cut -c1-32)" ] || { say "the demo does not serve this version"; return 1; }
   say "the demo and billing answer; signing in as every role"
   for t in "wf-cards.js 120" "wf-role-navigation.js 180"; do

@@ -20,7 +20,10 @@ echo "== $(date '+%F %T') install $(cat "$P/VERSION") for $HOSP" >> $LOG
 exec 3>&1; say() { echo "[$(date +%H:%M)] $*" | tee -a $LOG >&3; }   # (3: the screen, also from inside a step whose output goes to the log)
 CUR=start; trap 'say "STOPPED at step \"$CUR\". The details are at the end of $LOG. Correct it and run the same command again."' ERR
 step() { CUR=$1; [ -f "$ST/$1" ] && return 0; say "$2"; "do_$1" >> $LOG 2>&1; touch "$ST/$1"; }
-touch /run/vipers-busy; trap 'rm -f /run/vipers-busy' EXIT      # (the 2-minute self-repair waits while this runs)
+# One lock from here to the end: no nightly backup, self-repair or other maintenance in the middle (they wait or skip); the steps
+# started from here know that it is held. A power cut releases it.
+exec 9>/run/vipers-ops.lock; flock -n 9 || { say "another job is running on this server (a backup or repair); waiting for it"; flock -w 1800 9 || { say "it did not finish in 30 minutes. Nothing was changed"; exit 1; }; }
+touch /run/vipers-busy; trap 'rm -f /run/vipers-busy' EXIT; export VIPERS_OPS_LOCK_HELD=1
 export DEBIAN_FRONTEND=noninteractive VIPERS_EXPECTED_HOST="$(hostname)"
 K=/root/vipers-hospital-deploy; S=/opt/vipers/scripts; LITE=/opt/vipers/bahmni-docker/bahmni-lite; API=https://127.0.0.1:8443/openmrs/ws/rest/v1
 
@@ -89,7 +92,7 @@ do_check() {   # as a computer in the hospital sees it: by name and by number, w
   # the records answer behind the pages: the owner's account signs in
   ( source /opt/vipers/secrets/vipers.env; curl -sk -m 30 -K <(printf 'user = "superman:%s"\n' "$OPENMRS_OWNER_PASSWORD") $API/session | jq -e '.authenticated == true' > /dev/null ) || { echo "the owner's account does not sign in"; return 1; }
   # stored documents, reports and the Billing sync work too (each goes to OpenMRS on its own)
-  ( source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 18); do vipers settle; W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
+  ( trap - ERR; set +e; source $S/auth-check.sh; type services_ok > /dev/null 2>&1 || exit 0; for i in $(seq 1 30); do vipers settle; W=$(services_ok) && exit 0; sleep 10; done; echo "$W"; exit 1 ) || return 1
   # nothing but the web is reachable from the network
   u=$(ss -Hltn | awk '{print $4}' | grep -vE '^(127\.|\[::1\])' | sed 's/.*://' | sort -un | grep -vxE '22|53|80|443|9443' || true); [ -z "$u" ] || { echo "open to the network and should not be: $u"; return 1; }
   [ -z "$(vipers dc ps -a --format '{{.Service}} {{.State}}' | awk '$2!="running"')" ]
@@ -98,18 +101,21 @@ do_check() {   # as a computer in the hospital sees it: by name and by number, w
 apply() {   # $1: folder of the kit; $2=back: the programs kept from before
   rsync -a --delete "$1/" $K/; find $K -type f \( -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.yml' -o -name '*.php' -o -name Caddyfile \) -exec sed -i 's/\r$//' {} +
   put_kit; install -m 755 $S/vipers.sh /usr/local/bin/vipers
-  if [ "${2:-}" = back ]; then for i in addons caddy; do docker tag vipers/$i:previous vipers/$i:1; done; else rsync -a "$W/media/" /opt/vipers/edge/media/; zstd -dc "$P/images.tar.zst" | docker load; fi
+  if [ "${2:-}" = back ]; then for i in addons caddy; do docker tag vipers/$i:previous vipers/$i:1; done; rsync -a --delete $R/previous-media/ /opt/vipers/edge/media/; else rsync -a "$W/media/" /opt/vipers/edge/media/; zstd -dc "$P/images.tar.zst" | docker load; fi
   LAN_ONLY=1 bash $S/lan.sh set; do_configure; do_web; answers; do_roles; do_brand; vipers dc restart crater-php crater-nginx; bash $S/clinic-policy.sh; for i in 1 2 3 4 5; do bash $S/crater-policy.sh && break; sleep 8; [ $i != 5 ]; done; do_operations
 }
 attempt() { ( trap - ERR; set -Eeuo pipefail; apply "$@"; do_check ) >> $LOG 2>&1; }     # (a process of its own: any failing step ends it)
 if [ "$UPD" = 1 ]; then
   while read -r i; do case "$i" in vipers/*) ;; *) docker image inspect "$i" > /dev/null 2>&1 || { say "this version brings another release of $i: that needs a planned upgrade, not an update. Nothing was changed"; exit 1; } ;; esac; done < "$W/images.txt"
   CUR=backup; say "saving all records first"; bash $S/backup.sh before-update >> $LOG 2>&1
-  R=/opt/vipers/releases; install -d -m 700 $R; rsync -a --delete $K/ $R/previous-kit/; for i in addons caddy; do docker tag vipers/$i:1 vipers/$i:previous; done
+  R=/opt/vipers/releases; install -d -m 700 $R
+  # what runs now is kept once: after an interrupted update (power cut) the half-new state must not take its place
+  if [ -s "$ST/updating" ]; then say "an earlier update to $(cat "$ST/updating") was interrupted; the version kept before it stays the one to go back to"
+  else rsync -a --delete $K/ $R/previous-kit/; for i in addons caddy; do docker tag vipers/$i:1 vipers/$i:previous; done; rm -rf $R/previous-media; cp -al /opt/vipers/edge/media $R/previous-media; sync; echo "$NEWV" > "$ST/updating"; sync; fi
   say "putting version $NEWV in place of $OLDV (2 to 5 minutes; people should save and log out)"; trap - ERR; set +e; attempt "$W/kit"; RC=$?
-  if [ $RC = 0 ]; then echo "$NEWV" > "$ST/files"; save_answers; rm -rf "$W"; say "UPDATED to $NEWV and checked, in $(( (SECONDS - T0) / 60 )) minutes. The records are as they were."; exit 0; fi
+  if [ $RC = 0 ]; then echo "$NEWV" > "$ST/files"; rm -f "$ST/updating"; save_answers; rm -rf "$W"; say "UPDATED to $NEWV and checked, in $(( (SECONDS - T0) / 60 )) minutes. The records are as they were."; exit 0; fi
   say "version $NEWV did not pass its checks; putting $OLDV back"; attempt $R/previous-kit back; RC=$?; rm -rf "$W"
-  if [ $RC = 0 ]; then say "$OLDV is running again and checked. No records were lost. The reason is in $LOG"; else say "FAILED: $OLDV did not pass its checks either. Do not reinstall: ask for help. The records are safe in the backup \"before-update\""; fi; exit 1
+  if [ $RC = 0 ]; then rm -f "$ST/updating"; say "$OLDV is running again and checked. No records were lost. The reason is in $LOG"; else say "FAILED: $OLDV did not pass its checks either. Do not reinstall: ask for help. The records are safe in the backup \"before-update\""; fi; exit 1
 fi
 step debs       "installing the programs Ubuntu needs"
 step docker     "preparing Docker"

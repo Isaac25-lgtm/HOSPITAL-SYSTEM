@@ -38,6 +38,10 @@ const same = { Origin: `https://${HOST}` };
   ok('off by default: status says disabled', r.status === 200 && r.json && r.json.enabled === false);
   r = await call(18091, 'POST', same);
   ok('off by default: POST refused, no request file', r.status === 404 && !fs.existsSync(file), 'status ' + r.status);
+  // the administrator's Home page: do new patients reach Billing? (written by "vipers settle"; silence is not good news)
+  const now = Math.floor(Date.now() / 1e3), sync = async j => { const f = path.join(stat, 'billing-sync.json'); if (j) fs.writeFileSync(f, JSON.stringify(j)); else fs.rmSync(f, { force: true }); return (await (await fetch('http://127.0.0.1:18091/vipers-gate/backup-status')).json()).sync; };
+  ok('Billing sync: good, late after 6 minutes, unknown when nobody checks', await sync({ state: 'ok', since: null, at: now }) === 'ok' && await sync({ state: 'behind 2 200', since: now - 60, at: now }) === 'ok' &&
+    await sync({ state: 'behind 2 900', since: now - 600, at: now }) === 'late' && await sync({ state: 'ok', since: null, at: now - 1200 }) === 'unknown' && await sync(null) === 'unknown');
   srv.kill();
 
   srv = await start(18092, { DEMO_RESET_ENABLED: 'true', DEMO_PUBLIC_RESET: 'true', DEMO_REQUEST_DIR: req, DEMO_STATUS_DIR: stat, DEMO_RESET_COOLDOWN_MINUTES: '30' });

@@ -35,7 +35,7 @@ async function testBilling() {
     XMLHttpRequest: X,
     location: new URL('https://billing.example.test/admin/'),
     URL,
-    window: { fetch: async () => ({ status: 200 }) },
+    window: { fetch: async () => ({ status: 200 }), addEventListener() {} },
     document: { cookie: '', addEventListener() {} },
     root: null,
     store: { set() {} },
@@ -76,6 +76,7 @@ async function testStats() {
       c.view = msg;
     },
     setTimeout() {},
+    window: {},
     Date,
   };
   vm.runInNewContext(
@@ -106,9 +107,12 @@ async function testStats() {
   // Claude 12 Dec: the figures stay on screen and the Live label is marked "Not updating" (LIVE_ERR drives paintLive)
   check('Failed refresh replaces or marks previous display', !String(c.view).startsWith('2026') || !!c.LIVE_ERR);
   check('Marked display names the failure', /503/.test(String(c.LIVE_ERR)));
+  // since 23 Dec a refusal forgets every figure; the same build must still show again after signing in
+  const build = c.D.generated;
   await response(null, 401);
-  await response(c.D.generated);
-  check('Successful refresh of the same build after sign-in renders again', c.view === c.D.generated);
+  check('A refusal forgets the figures', c.D === null && c.view !== build);
+  await response(build);
+  check('Successful refresh of the same build after sign-in renders again', c.view === build);
 }
 async function testLogout() {
   let timeout;

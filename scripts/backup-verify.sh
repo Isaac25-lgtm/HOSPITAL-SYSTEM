@@ -1,5 +1,33 @@
 #!/bin/bash
 # Source-only verifier; no service changes happen before this succeeds.
+# The second copy also carries what a new server needs (backup-copy.sh): passwords of the system, names and numbers, the certificate
+# authority every computer trusts, the hospital's settings. server_part_make <folder> collects and lists it; server_part_ok <folder>
+# proves it, with everything this kind of server must have (Codex audit 23 Dec 2026: a missing part was not noticed).
+server_part_make() {
+  local d=$1 e="${VIPERS_ROOT:-/opt/vipers}" kind=online
+  [ ! -f "$e/edge/lan.env" ] || kind=lan; [ "$(cat "$e/profile" 2>/dev/null)" != production ] || kind=$kind-live
+  mkdir -p "$d"; cp "$e/secrets/vipers.env" "$d/" || return 1
+  if [[ $kind = lan* ]]; then cp "$e/edge/lan.env" "$d/" && mkdir -p "$d/lan-ca" && cp "$e/secrets/lan-ca/root.key" "$e/secrets/lan-ca/root.crt" "$d/lan-ca/" || return 1; fi
+  if [ -f "$e/edge/addons/public/site.json" ]; then cp "$e/edge/addons/public/site.json" "$d/" || return 1; fi
+  if [ -d "$e/hospital" ]; then cp -r "$e/hospital" "$d/" || return 1; fi
+  echo "$kind" > "$d/KIND"; (cd "$d" && find . -type f ! -name SERVER-MANIFEST | sort | while read -r f; do sha256sum -- "$f"; done > SERVER-MANIFEST)
+  server_part_ok "$d"
+}
+server_part_ok() {
+  local d=$1 k f need="vipers.env KIND"
+  [ -s "$d/SERVER-MANIFEST" ] && [ -s "$d/KIND" ] || { echo "the copy does not hold the server's own part, or no list of it" >&2; return 1; }
+  k=$(cat "$d/KIND"); [[ "$k" =~ ^(online|lan)(-live)?$ ]] || { echo "unknown kind of server in the copy" >&2; return 1; }
+  [[ $k != lan* ]] || need="$need lan.env lan-ca/root.key lan-ca/root.crt"; [[ $k != *-live ]] || need="$need site.json"
+  for f in $need; do [ -s "$d/$f" ] && grep -qE "^[a-f0-9]{64}  \./$f\$" "$d/SERVER-MANIFEST" || { echo "missing in the copy: $f" >&2; return 1; }; done
+  [ "$(cd "$d" && find . -type f ! -name SERVER-MANIFEST | sort)" = "$(awk '{print substr($0,67)}' "$d/SERVER-MANIFEST")" ] || { echo "the copy holds other server files than its list" >&2; return 1; }
+  (cd "$d" && sha256sum -c --quiet SERVER-MANIFEST) || return 1
+  for f in OPENMRS_OWNER_PASSWORD CRATER_OWNER_PASSWORD; do grep -qE "^$f=.+" "$d/vipers.env" || { echo "$f missing in the copy" >&2; return 1; }; done
+  if [[ $k = lan* ]]; then
+    for f in LAN_IP LAN_HOST LAN_BILLING; do grep -qE "^$f=.+" "$d/lan.env" || { echo "$f missing in the copy" >&2; return 1; }; done
+    [ "$(openssl pkey -in "$d/lan-ca/root.key" -pubout 2>/dev/null)" = "$(openssl x509 -in "$d/lan-ca/root.crt" -noout -pubkey 2>/dev/null)" ] && openssl x509 -in "$d/lan-ca/root.crt" -noout 2>/dev/null \
+      || { echo "certificate and key in the copy do not belong together" >&2; return 1; }
+  fi
+}
 # volumes a backup may contain (bahmni-forms only where that volume exists); restore accepts nothing else
 VIPERS_VOLUMES="bahmni-document-images bahmni-patient-images bahmni-lab-results bahmni-uploaded-files crater-app-data bahmni-clinical-forms bahmni-forms"
 verify_backup() {

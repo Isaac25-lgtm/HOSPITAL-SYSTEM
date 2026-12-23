@@ -2,7 +2,7 @@
 // itself when it does, never shown for one odd answer. The start-up is imitated in the browser; the server is not touched.
 const { browser, shot, BASE } = require('./lib'); let bad = 0;
 const ok = (s, p, n = '') => { if (!p) bad++; console.log(`${p ? 'PASS' : 'FAIL'} | ${s}${n ? ' | ' + n : ''}`); };
-console.log('EXPECT_ERRORS the start-up is imitated with 503 answers');
+console.log('EXPECT_ERRORS 503 GET [^ ]+/openmrs/ws/rest/v1/session$ :: the start-up is imitated');
 (async () => {
   const { b, page } = await browser(); let mode = 'starting', asked = 0;
   await page.route('**/openmrs/ws/rest/v1/session', r => { asked++; if (mode === 'starting' || (mode === 'once' && asked === 1)) return r.fulfill({ status: 503, body: 'starting' }); return r.continue(); });

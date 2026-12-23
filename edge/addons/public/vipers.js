@@ -1241,11 +1241,14 @@
       }).catch(function () { if (!c.loaded) { c.card.remove(); dashCards = dashCards.filter(function (x) { return x !== c; }); } });
     });
   }
-  // A hospital's live server: the administrator sees on Home when the second backup is missing or late (nobody reads logs)
+  // A hospital's live server: the administrator sees on Home when new patients do not reach Billing, and when the second backup is missing or late (nobody reads logs)
   function backupNotice(grid, before) {
-    if (!liveSite() || role !== 'Demo administrator') return;
+    if (role !== 'Demo administrator') return;
     fetch('/vipers-gate/backup-status', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (!j || j.state === 'ok' || j.state === 'off' || document.getElementById('vp-backup-note') || !grid.contains(before)) return;
+      if (!j || !grid.contains(before)) return;
+      if ((j.sync === 'late' || j.sync === 'unknown' && liveSite()) && !document.getElementById('vp-sync-note'))
+        grid.insertBefore(el('div', { id: 'vp-sync-note', class: 'vp-backup-note', role: 'alert' }, [el('strong', { text: 'Billing needs attention. ' }), document.createTextNode((j.sync === 'late' ? 'New or changed patients are not reaching Billing.' : 'It is not known whether new patients reach Billing.') + ' Tell the person who looks after the server.')]), before);
+      if (!liveSite() || j.state === 'ok' || j.state === 'off' || document.getElementById('vp-backup-note')) return;
       var t = j.state === 'none' ? 'No second backup place is set up. If this server\'s disk fails, all records are lost.'
         : (j.hours === null ? 'There is no good second backup yet.' : 'The last good second backup is ' + (j.hours < 48 ? j.hours + ' hours' : Math.floor(j.hours / 24) + ' days') + ' old.') + (j.unplugged ? ' The backup disk is not connected.' : '');
       grid.insertBefore(el('div', { id: 'vp-backup-note', class: 'vp-backup-note', role: 'alert' }, [el('strong', { text: 'Backup needs attention. ' }), document.createTextNode(t + ' Tell the person who looks after the server.')]), before);

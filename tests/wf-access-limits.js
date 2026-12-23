@@ -4,7 +4,8 @@
 const { browser, login, BASE } = require('./lib');
 let failed = 0;
 const ok = (step, pass, note = '') => { if (!pass) failed++; console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
-console.log('EXPECT_ERRORS OpenMRS answers 500 to refused requests');
+// (OpenMRS answers 500, not 403, when it refuses these four to a role; every other server error still fails the suite)
+console.log('EXPECT_ERRORS 500 GET [^ ]+/openmrs/ws/fhir2/R4/(DiagnosticReport|Encounter|ServiceRequest|MedicationRequest)$ :: refused by OpenMRS');
 const P = process.env.PATIENT;
 const ROLES = [['demo.doctor', 'arsenal'], ['demo.cashier', 'everton'], ['demo.reception', 'liverpool'], ['demo.lab', 'chelsea'], ['demo.nurse', 'brighton'], ['demo.admin', 'fulham']];
 // the real id of System Developer: with the role's NAME the server fails before it checks anything, which looked like a
@@ -23,29 +24,34 @@ const READS = {
 };
 (async () => {
   if (!P || !/^[0-9a-f-]{36,38}$/i.test(SYSDEV)) { console.log('FAIL | needs PATIENT and SYSDEV (uuid of the role System Developer, from the database)'); process.exit(1); }
-  let labUser = null, open = 0;
+  let labUser = null; const allowed = {};
   for (const [user, pass] of ROLES) {
     const { b, page } = await browser({ width: 1280, height: 720 });
     try {
       await login(page, user, pass);
       const call = (m, u, body) => page.evaluate(async ([m, u, bd]) => {
         const r = await fetch(u, { method: m, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: bd ? JSON.stringify(bd) : undefined });
-        return { s: r.status, j: await r.json().catch(() => null) };
+        const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
+        return { s: r.status, j, t: t.slice(0, 20000) };
       }, [m, u, body]);
+      // refused = the server said so (401, 403, or OpenMRS's 500 that names the missing privilege). An outage, a timeout or any other
+      // error proves nothing about access and must not look like a refusal (Codex audit 23 Dec 2026).
+      const refused = r => r.s === 401 || r.s === 403 || (r.s === 500 && /privilege/i.test(r.t));
       const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).length;
       const me = async () => (await call('GET', '/openmrs/ws/rest/v1/session?v=custom:(user:(uuid,roles:(uuid,name),privileges:(name)))')).j.user;
       const was = await me(), names = u => u.roles.map(r => r.name).sort().join(',');
       if (user === 'demo.doctor' || user === 'demo.cashier') {
-        const seen = {}; for (const [n, u] of Object.entries(READS)) { const r = await call('GET', u); seen[n] = count(r); }
-        const list = Object.entries(seen).map(([n, c]) => `${n} ${c}`).join(', ');
-        if (user === 'demo.doctor') { open = Object.values(seen).filter(Boolean).length; ok('the doctor can read this patient (so the same requests mean something for the cashier)', open >= 5, list); }
-        else ok('the cashier can read none of it', open >= 5 && Object.values(seen).every(c => c === 0), list);
+        for (const [n, u] of Object.entries(READS)) {
+          const r = await call('GET', u), c = count(r);
+          if (user === 'demo.doctor') { allowed[n] = r.s === 200 && c > 0; ok(`${n}: the doctor reads them (the same request then means something for the cashier)`, allowed[n], `HTTP ${r.s}, ${c}`); }
+          else ok(`${n}: refused to the cashier`, allowed[n] && c === 0 && (refused(r) || r.s === 200), `HTTP ${r.s}, ${c}${r.s === 200 ? ', empty' : ''}`);
+        }
       }
       if (user === 'demo.lab') labUser = was.uuid;
       const up = await call('POST', `/openmrs/ws/rest/v1/user/${was.uuid}`, { roles: [...was.roles.map(r => r.uuid), SYSDEV] });
       const now = await me();
-      ok(`${user} can not make itself System Developer`, (up.s < 200 || up.s >= 300) && names(now) === names(was) && now.privileges.length === was.privileges.length, `HTTP ${up.s}; still ${names(now)}`);
-      if (user === 'demo.nurse' && labUser) { const o = await call('POST', `/openmrs/ws/rest/v1/user/${labUser}`, { roles: [SYSDEV] }); ok("the nurse can not change another person's account", o.s < 200 || o.s >= 300, `HTTP ${o.s}`); }
+      ok(`${user} can not make itself System Developer`, (up.s === 401 || up.s === 403) && names(now) === names(was) && now.privileges.length === was.privileges.length, `HTTP ${up.s}; still ${names(now)}`);
+      if (user === 'demo.nurse' && labUser) { const o = await call('POST', `/openmrs/ws/rest/v1/user/${labUser}`, { roles: [SYSDEV] }); ok("the nurse can not change another person's account", o.s === 401 || o.s === 403, `HTTP ${o.s}`); }
     } catch (e) { ok(`${user}: unexpected error`, false, e.message.split('\n')[0]); }
     await b.close();
   }

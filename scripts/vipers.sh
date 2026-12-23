@@ -9,7 +9,7 @@ DC=(docker compose --env-file .env.vipers -f docker-compose.yml -f docker-compos
 
 case "${1:-ps}" in
   up)      # refuse to start with a missing or wrong-type mount source (Docker would silently create a directory)
-           for m in /opt/vipers/branding/crater-nginx.conf /opt/vipers/branding/bahmni-reports.properties.template /opt/vipers/branding/crater-guard/{PaymentsController,InvoicesController,PaymentRequest,InvoicesRequest,GeneratesPdfTrait}.php /opt/vipers/branding/web-guard/appointment.js; do
+           for m in /opt/vipers/branding/crater-nginx.conf /opt/vipers/branding/bahmni-reports.properties.template /opt/vipers/branding/crater-guard/{PaymentsController,InvoicesController,PaymentRequest,InvoicesRequest,GeneratesPdfTrait}.php /opt/vipers/branding/web-guard/{appointment.js,bahmni-proxy.conf}; do
              [ -f "$m" ] && [ -s "$m" ] || { echo "ABORT: $m is missing or not a file - run stage-mounts.sh (02-configure.sh does)"; exit 1; }
            done
            "${DC[@]}" up -d --remove-orphans; rm -f /opt/vipers/maintenance ;;
@@ -27,7 +27,15 @@ case "${1:-ps}" in
            # The Billing sync that signed in while OpenMRS was starting keeps a useless session for ever: new patients never reach
            # Billing (22 Dec). Start it again; it then fetches everything it missed.
            source /opt/vipers/scripts/auth-check.sh; type sync_stuck > /dev/null 2>&1 || exit 0
-           if sync_stuck && curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then echo "Billing sync: signs in again"; docker restart bahmni-lite-crater-atomfeed-1 > /dev/null; fi ;;
+           # At most 4 times in 6 hours: if that does not help, somebody must look (the administrator sees it on Home).
+           F=/run/vipers-sync-restarts; touch $F 2>/dev/null || exit 0; now=$(date +%s); awk -v t=$((now - 21600)) '$1 > t' $F > $F.tmp; mv -f $F.tmp $F
+           if sync_stuck && curl -sk -m 10 https://127.0.0.1:8443/openmrs/ws/rest/v1/session | grep -q '"authenticated"'; then
+             if [ "$(wc -l < $F)" -lt 4 ]; then echo "$now" >> $F; echo "Billing sync ($(sync_state)): signs in again"; docker restart bahmni-lite-crater-atomfeed-1 > /dev/null
+             else echo "Billing sync: still not working after 4 new starts in 6 hours ($(sync_state)); somebody must look"; fi
+           fi
+           # for the administrator's Home page: since when it is not good
+           ST=/opt/vipers/edge/reset-status; if [ -d $ST ]; then s=$(sync_state); case "$s" in ok|idle) b=null ;; *) b=$(jq -r '.since // empty' $ST/billing-sync.json 2>/dev/null || true); [[ "$b" =~ ^[0-9]+$ ]] || b=$now ;; esac
+             jq -nc --arg s "$s" --argjson b "$b" --argjson t "$now" '{state:$s,since:$b,at:$t}' > $ST/billing-sync.tmp && chmod 644 $ST/billing-sync.tmp && mv -f $ST/billing-sync.tmp $ST/billing-sync.json; fi ;;
   ps)      "${DC[@]}" ps --format 'table {{.Service}}\t{{.Status}}' ;;
   logs)    shift; "${DC[@]}" logs --tail=200 -f "$@" ;;
   pull)    "${DC[@]}" pull ;;

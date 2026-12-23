@@ -149,6 +149,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 				@missing status 404
 				handle_response @missing {
@@ -166,6 +167,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 				@missing status 404
 				handle_response @missing {
@@ -183,6 +185,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 				@missing status 404
 				handle_response @missing {
@@ -203,6 +206,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 				@odd status 500
 				handle_response @odd {
@@ -211,6 +215,7 @@ Disallow: /" 200
 						header_up X-Forwarded-Proto https
 						transport http {
 							tls_insecure_skip_verify
+							keepalive 3s
 						}
 					}
 				}
@@ -251,6 +256,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 			}
 		}
@@ -264,6 +270,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 			}
 		}
@@ -287,6 +294,7 @@ Disallow: /" 200
 				header_up X-Forwarded-Proto https
 				transport http {
 					tls_insecure_skip_verify
+					keepalive 3s
 				}
 			}
 		}

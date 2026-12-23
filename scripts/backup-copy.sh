@@ -33,12 +33,12 @@ copy)
   N="vipers-$(hostname)-$(date +%Y%m%d-%H%M).backup"; X=$(mktemp -d); trap 'rm -rf "$X"' EXIT
   # with the records go the things a new server needs to carry on: account passwords of the system itself, the certificate
   # authority (so that no computer has to be set up again), the names, and the hospital's own settings
-  mkdir -p "$X/server"; cp /opt/vipers/secrets/vipers.env "$X/server/"; cp -r /opt/vipers/secrets/lan-ca "$X/server/" 2>/dev/null || true; cp /opt/vipers/edge/lan.env /opt/vipers/edge/addons/public/site.json "$X/server/" 2>/dev/null || true; cp -r /opt/vipers/hospital "$X/server/" 2>/dev/null || true
+  WHY="this server's own settings are not complete"; server_part_make "$X/server"
   WHY="writing the copy"; tar -cf - -C "$W" . -C "$X" server | openssl enc -aes-256-cbc -pbkdf2 -iter 300000 -salt -pass env:BACKUP_KEY > "$DIR/$N.part"
   sync -f "$DIR/$N.part"
   # read it back from the disk and check every part before calling it a copy
   WHY="the copy could not be read back"; mkdir "$X/back"; openssl enc -d -aes-256-cbc -pbkdf2 -iter 300000 -pass env:BACKUP_KEY -in "$DIR/$N.part" | tar -xf - -C "$X/back"
-  rm -rf "$X/back/server"; verify_backup "$X/back"; mv "$DIR/$N.part" "$DIR/$N"; (cd "$DIR" && sha256sum "$N" > "$N.sha256"); trap 'rm -rf "$X"' ERR
+  server_part_ok "$X/back/server"; mv "$X/back/server" "$X/back-server"; verify_backup "$X/back"; mv "$DIR/$N.part" "$DIR/$N"; (cd "$DIR" && sha256sum "$N" > "$N.sha256"); trap 'rm -rf "$X"' ERR
   note ok; echo "second copy: $DIR/$N ($(du -h "$DIR/$N" | cut -f1)), read back and checked"
   # keep 14, and one a month for a year
   ls -1 "$DIR"/vipers-"$(hostname)"-*.backup | sort -r | awk -F- '{m=substr($(NF-1),1,6)} NR<=14{next} {last[m]=$0; n[m]++; all[NR]=$0; mon[NR]=m} END{for(i in all) if(all[i]!=last[mon[i]]) print all[i]}' | while read -r f; do rm -f -- "$f" "$f.sha256"; done

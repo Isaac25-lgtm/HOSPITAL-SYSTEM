@@ -815,7 +815,7 @@
     fetch(DATA_URL, { credentials: 'same-origin', cache: 'no-cache', headers: { Accept: 'application/json' } }).then(function (r) {
       if (my < DONE) return;                                                   // a newer check already answered
       if (r.status === 401 || r.status === 403) {
-        DONE = my; SHOWING = 'status';
+        DONE = my; SHOWING = 'status'; forget();
         return r.status === 401 ? status('Please sign in', 'Biostatistics is available to signed-in staff.', ['Go to sign in', '/bahmni/home/index.html#/login'])
           : status('Not available for this account', 'Your role does not include Biostatistics. An administrator can add the "app:vipers-biostatistics" privilege to your role (doctors and administrators have it).', ['Back to Home', '/bahmni-v2/home/']);
       }
@@ -862,16 +862,19 @@
     PENDING = null; LIVE_ERR = null; D = j; SHOWING = 'report'; render();
     if (idx >= 0) { var n = document.querySelectorAll('.bs-range input')[idx]; if (n) try { n.focus({ preventScroll: true }); } catch (e) { n.focus(); } }
   }
-  function flush() { if (!PENDING) return; if (picking()) setTimeout(flush, 2000); else apply(PENDING); }
+  // No access (signed out, or the role changed): nothing read before may come back on screen, not from a waiting redraw, a resize
+  // or the AI's key figures. Only a new answer from the server shows figures again (Codex audit 23 Dec 2026).
+  function forget() { PENDING = null; D = null; LIVE_ERR = null; SUMMARY = []; RENDER = []; try { delete window.VIPERS_STATS; } catch (e) { window.VIPERS_STATS = undefined; } }
+  function flush() { if (!PENDING || SHOWING !== 'report') return; if (picking()) setTimeout(flush, 2000); else apply(PENDING); }
   ['input', 'change', 'keydown', 'pointerdown'].forEach(function (ev) {
     document.addEventListener(ev, function (e) { if (rangeInput(e.target)) lastPick = Date.now(); }, true);
   });
-  document.addEventListener('focusout', function () { setTimeout(function () { if (PENDING && !picking()) apply(PENDING); }, 50); });
+  document.addEventListener('focusout', function () { setTimeout(function () { if (PENDING && SHOWING === 'report' && !picking()) apply(PENDING); }, 50); });
   function start() {
     if (!S) return status('Biostatistics could not start', 'A required file did not load. Please reload the page.', ['Reload', location.pathname]);
     load(true);
     setInterval(function () { if (!document.hidden) load(false); }, REFRESH_MS);
-    document.addEventListener('visibilitychange', function () { if (!document.hidden && D) load(false); });   // back on the tab: catch up now
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && SHOWING !== 'none') load(false); });   // back on the tab: catch up now
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

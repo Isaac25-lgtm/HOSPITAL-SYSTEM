@@ -627,11 +627,13 @@ function serveStatic(req, res, rel) {
 // Shown to the administrator on Home of a hospital's live server (backup-copy.sh writes the file every night). Only the state
 // and the time are given out, nothing about places or names.
 function backupStatus(res) {
-  if (!liveHospital()) return send(res, 200, { state: 'off' });
+  // new patients not reaching Billing for more than 6 minutes, or the check itself silent for 15 ("vipers settle" writes it every 2)
+  let sync = 'ok'; try { const y = JSON.parse(fs.readFileSync(path.join(STATUS_DIR, 'billing-sync.json'), 'utf8')), now = Date.now() / 1e3; if (y.since && now - y.since > 360) sync = 'late'; else if (now - y.at > 900) sync = 'unknown'; } catch { sync = 'unknown'; }
+  if (!liveHospital()) return send(res, 200, { state: 'off', sync });
   let j = null; try { j = JSON.parse(fs.readFileSync(path.join(STATUS_DIR, 'backup-copy.json'), 'utf8')); } catch { /* none yet */ }
-  if (!j) return send(res, 200, { state: 'none' });
+  if (!j) return send(res, 200, { state: 'none', sync });
   const last = Date.parse(j.lastGood), hours = isNaN(last) ? null : Math.floor((Date.now() - last) / 3600e3);
-  return send(res, 200, { state: j.state === 'ok' && hours !== null && hours < 36 ? 'ok' : 'late', hours, unplugged: /not connected/.test(String(j.why || '')) });
+  return send(res, 200, { state: j.state === 'ok' && hours !== null && hours < 36 ? 'ok' : 'late', sync, hours, unplugged: /not connected/.test(String(j.why || '')) });
 }
 
 process.on('unhandledRejection', e => log('unhandled rejection:', e && e.message));
