@@ -576,15 +576,31 @@ async function accountGate(req, res) {
 // request on. Requests that can not return observations pass at once; for the others the person's privilege decides. The
 // answer is kept for 30 seconds per session, so a chart with dozens of requests costs one look-up. No answer = no data.
 const FHIR_OBS = /observation|_revinclude|_include|_has\b|\$(?:everything|lastn|graphql|export)/i;
-function fhirSensitive(method, uri) {
+// Other clinical records: OpenMRS refuses these itself, but with an error 500 that nobody can tell from an outage. Same rule, clear 403.
+const FHIR_READ = /\/(diagnosticreport|encounter|servicerequest|medicationrequest|medicationdispense|condition|allergyintolerance|procedure|immunization|episodeofcare)\b/i;
+// The other interface (ws/rest) checks who asks for observations, orders or encounters directly, but not when they come inside another
+// answer: "visit?v=full" gave the cashier vital signs and prescriptions (found 23 Dec 2026). So the wanted form (v=) decides.
+function restSensitive(u, type) {
+  if (/form/i.test(type || '')) return true;                                  // v= could also stand in a form's body
+  const path = u.split('?')[0], q = u.slice(path.length + 1);
+  for (const m of q.matchAll(/(?:^|[?&;])v=([^&]*)/gi)) {
+    const v = m[1].replace(/\s|\+/g, '');
+    if (/\b(obs\w*|diagnos\w*|orders?|groupmembers|conditions?|allerg\w*)\b/i.test(v)) return true;
+    if (/\bencounters?\b/i.test(v.replace(/\bencounters?:(ref\b|\((uuid|display|encounterdatetime|,)+\))/gi, ''))) return true;
+    if (/^full/i.test(v) && /visit(?!type|attribute|location)|encounter|bed|admission|order|cohort|program|episode|queue|emrapi/i.test(path)) return true;
+  }
+  return false;
+}
+function fhirSensitive(method, uri, type) {
   let u = String(uri || ''); for (let i = 0; i < 3; i++) { try { const d = decodeURIComponent(u); if (d === u) break; u = d; } catch (e) { return true; } }
-  if (FHIR_OBS.test(u)) return true;
+  if (!/fhir2/i.test(u.split('?')[0])) return restSensitive(u, type);
+  if (FHIR_OBS.test(u) || FHIR_READ.test(u.split('?')[0]) && (/^(GET|HEAD)$/i.test(method || 'GET') || /_search/i.test(u))) return true;
   return !/^(GET|HEAD|OPTIONS)$/i.test(method || 'GET') && !/\/R\d\/[A-Za-z]+/.test(u.split('?')[0]);   // a bundle sent to the base address
 }
 const fhirSeen = new Map();
 async function fhirGate(req, res) {
   const pass = () => { res.writeHead(204); res.end(); };
-  if (!fhirSensitive(req.headers['x-forwarded-method'], req.headers['x-forwarded-uri'])) return pass();
+  if (!fhirSensitive(req.headers['x-forwarded-method'], req.headers['x-forwarded-uri'], req.headers['content-type'])) return pass();
   const basic = /^Basic [A-Za-z0-9+/=]+$/.test(req.headers.authorization || '') ? req.headers.authorization : '';
   const key = crypto.createHash('sha256').update(String(req.headers.cookie || '') + '|' + basic).digest('hex');
   const known = fhirSeen.get(key);
@@ -595,7 +611,7 @@ async function fhirGate(req, res) {
   const may = (user.privileges || []).some(p => p.name === 'Get Observations') || (user.roles || []).some(r => r.name === 'System Developer');
   if (fhirSeen.size > 2000) fhirSeen.clear();
   fhirSeen.set(key, { may, at: Date.now() });
-  if (!may) log('fhir observations refused: role without Get Observations');
+  if (!may) log('clinical data refused: role without Get Observations');
   return may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
 }
 

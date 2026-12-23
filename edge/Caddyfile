@@ -244,8 +244,9 @@ Disallow: /" 200
 			respond "Not available from here." 403
 		}
 		# FHIR: observations only for roles that may read them (the module itself does not check; see fhirGate in server.js).
-		# Matched anywhere in the address, because OpenMRS also serves the module under a second path.
-		@fhir path_regexp (?i)fhir2
+		# Matched anywhere in the address, because OpenMRS also serves the module under a second path. The same question is asked
+		# for the other interface (ws/rest) when the wanted form of the answer may carry clinical records inside.
+		@fhir expression `{path}.matches("(?i)fhir2") || ({path}.matches("(?i)/ws.*rest") && ({query}.matches("(?i)obs|encounter|full|order|diagnos|allerg|condition|group|%") || {header.Content-Type}.matches("(?i)form")))`
 		handle @fhir {
 			forward_auth vipers-addons:8080 {
 				uri /vipers-gate/fhir

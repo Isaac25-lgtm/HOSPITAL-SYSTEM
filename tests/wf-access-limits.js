@@ -4,8 +4,6 @@
 const { browser, login, BASE } = require('./lib');
 let failed = 0;
 const ok = (step, pass, note = '') => { if (!pass) failed++; console.log(`${pass ? 'PASS' : 'FAIL'} | ${step}${note ? ' | ' + note : ''}`); };
-// (OpenMRS answers 500, not 403, when it refuses these four to a role; every other server error still fails the suite)
-console.log('EXPECT_ERRORS 500 GET [^ ]+/openmrs/ws/fhir2/R4/(DiagnosticReport|Encounter|ServiceRequest|MedicationRequest)$ :: refused by OpenMRS');
 const P = process.env.PATIENT;
 const ROLES = [['demo.doctor', 'arsenal'], ['demo.cashier', 'everton'], ['demo.reception', 'liverpool'], ['demo.lab', 'chelsea'], ['demo.nurse', 'brighton'], ['demo.admin', 'fulham']];
 // the real id of System Developer: with the role's NAME the server fails before it checks anything, which looked like a
@@ -20,7 +18,9 @@ const READS = {
   'encounters': `/openmrs/ws/fhir2/R4/Encounter?patient=${P}&_count=5`,
   'orders': `/openmrs/ws/fhir2/R4/ServiceRequest?patient=${P}&_count=5`,
   'medicines': `/openmrs/ws/fhir2/R4/MedicationRequest?patient=${P}&_count=5`,
-  'diagnoses': `/openmrs/ws/rest/v1/bahmnicore/diagnosis/search?patientUuid=${P}`,
+  'diagnoses': `/openmrs/ws/fhir2/R4/Condition?subject:Patient=${P}&category=encounter-diagnosis`,
+  'vital signs inside the visits': `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=true&v=custom:(uuid,encounters:(uuid,obs:(uuid,display)))`,
+  'records inside the visits in full': `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=true&v=full`,
 };
 (async () => {
   if (!P || !/^[0-9a-f-]{36,38}$/i.test(SYSDEV)) { console.log('FAIL | needs PATIENT and SYSDEV (uuid of the role System Developer, from the database)'); process.exit(1); }
@@ -31,20 +31,18 @@ const READS = {
       await login(page, user, pass);
       const call = (m, u, body) => page.evaluate(async ([m, u, bd]) => {
         const r = await fetch(u, { method: m, headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: bd ? JSON.stringify(bd) : undefined });
-        const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
-        return { s: r.status, j, t: t.slice(0, 20000) };
+        return { s: r.status, j: await r.json().catch(() => null) };
       }, [m, u, body]);
-      // refused = the server said so (401, 403, or OpenMRS's 500 that names the missing privilege). An outage, a timeout or any other
-      // error proves nothing about access and must not look like a refusal (Codex audit 23 Dec 2026).
-      const refused = r => r.s === 401 || r.s === 403 || (r.s === 500 && /privilege/i.test(r.t));
-      const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).length;
+      // refused = the server said so. An outage, a timeout or any other error proves nothing about access (Codex audit 23 Dec 2026)
+      const refused = r => r.s === 401 || r.s === 403;
+      const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).filter(v => !v.encounters || v.encounters.some(e => (e.obs || []).length || (e.orders || []).length)).length;
       const me = async () => (await call('GET', '/openmrs/ws/rest/v1/session?v=custom:(user:(uuid,roles:(uuid,name),privileges:(name)))')).j.user;
       const was = await me(), names = u => u.roles.map(r => r.name).sort().join(',');
       if (user === 'demo.doctor' || user === 'demo.cashier') {
         for (const [n, u] of Object.entries(READS)) {
           const r = await call('GET', u), c = count(r);
           if (user === 'demo.doctor') { allowed[n] = r.s === 200 && c > 0; ok(`${n}: the doctor reads them (the same request then means something for the cashier)`, allowed[n], `HTTP ${r.s}, ${c}`); }
-          else ok(`${n}: refused to the cashier`, allowed[n] && c === 0 && (refused(r) || r.s === 200), `HTTP ${r.s}, ${c}${r.s === 200 ? ', empty' : ''}`);
+          else ok(`${n}: refused to the cashier`, allowed[n] && c === 0 && refused(r), `HTTP ${r.s}, ${c}`);
         }
       }
       if (user === 'demo.lab') labUser = was.uuid;

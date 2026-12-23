@@ -25,6 +25,15 @@ const F = '/openmrs/ws/fhir2/R4';
   ok('the cashier is refused: a bundle of requests', await ask(F, 'cash', 'POST') === 403 && await ask(F + '/', 'cash', 'POST') === 403);
   ok('the cashier is refused: name and password instead of a session', await ask(F + '/Observation', '', 'GET', { Authorization: 'Basic Y2FzaA==' }) === 403);
   ok('not signed in: left to OpenMRS, which answers 401', await ask(F + '/Observation', 'nobody') === 204);
+  // ws/rest: clinical records inside another answer
+  const V = '/openmrs/ws/rest/v1/visit?patient=1&v=', nested = { 'visits in full': V + 'full', 'one visit in full': '/openmrs/ws/rest/v1/visit/abc?v=full', 'observations inside visits': V + 'custom:(uuid,encounters:(uuid,obs:(uuid,display)))', 'encoded': V + 'custom%3A%28uuid%2Cencounters%3A%28obs%29%29', 'name of the setting encoded': '/openmrs/ws/rest/v1/visit?%76=full',
+    'double encoded': V + '%2566ull', 'encounters in their usual form': V + 'custom:(uuid,encounters)', 'encounters in full': V + 'custom:(encounters:full)', 'orders': V + 'custom:(encounters:(orders:(display)))', 'diagnoses': V + 'custom:(encounters:(uuid,diagnoses:(display)))', 'second v': V + 'ref&v=full', 'second slash': '/openmrs//ws/rest/v1/visit?v=full', 'beds in full': '/openmrs/ws/rest/v1/admissionLocation/abc?v=full' };
+  for (const [n, u] of Object.entries(nested)) { const s = await ask(u, 'cash'); ok(`the cashier is refused: ${n}`, s === 403, 'HTTP ' + s); }
+  for (const u of Object.values(nested)) if (await ask(u, 'doc') !== 204) ok('a doctor gets ' + u, false);
+  ok('the cashier is refused: the form in a request body', await ask('/openmrs/ws/rest/v1/visit', 'cash', 'POST', { 'Content-Type': 'application/x-www-form-urlencoded' }) === 403);
+  for (const r of ['DiagnosticReport', 'Encounter', 'ServiceRequest', 'MedicationRequest', 'Condition', 'AllergyIntolerance']) ok(`the cashier is refused: ${r}`, await ask(`${F}/${r}?patient=1`, 'cash') === 403 && await ask(`${F}/${r}?patient=1`, 'doc') === 204);
+  lookups = 0; const plain = ['/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid)&limit=100', V + 'custom:(uuid,visitType,startDatetime,stopDatetime,location,encounters:(uuid))', '/openmrs/ws/rest/v1/patient/abc?v=full', '/openmrs/ws/rest/v1/visittype?v=full', '/openmrs/ws/rest/v1/concept?q=obstetric', '/openmrs/ws/rest/v1/appointments/search'];
+  for (const u of plain) if (await ask(u, 'cash') !== 204) ok('the cashier may ask ' + u, false); ok("the cashier's own work passes without a look-up", lookups === 0, lookups + ' look-ups');
   down = true;
   ok('no answer from OpenMRS: no data', await ask(F + '/Observation', 'newperson') === 503);
   srv.kill(); omrs.close();
