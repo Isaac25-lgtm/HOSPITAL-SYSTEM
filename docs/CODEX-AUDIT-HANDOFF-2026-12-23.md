@@ -5,6 +5,9 @@
 An independent audit of the **entire system** before people continue testing. Please find what we missed. Do not take our results
 on trust: section 4 says what was run and when, section 5 says where we would look first if we wanted to prove ourselves wrong.
 
+> **Afternoon of 23 December:** your report is in and answered. Start with [PRODUCTION-AUDIT-2026-12-23-RESPONSE.md](PRODUCTION-AUDIT-2026-12-23-RESPONSE.md);
+> versions and results below are those of the morning. Sections 6 to 8 still apply.
+
 Two separate answers are needed:
 
 1. **Online demo:** may invited testers continue, with fictional patients? Yes, no, or yes after these fixes.

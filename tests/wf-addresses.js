@@ -11,10 +11,11 @@ async function role([card, user]) {
     await page.goto(BASE + '/hospital/home/', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#vp-cards .vp-card', { timeout: 60000 });
     await page.click(`#vp-cards .vp-card:has(.vp-card-title:text-is("${card}"))`); await page.waitForURL(/\/app\/home/, { timeout: 60000 });
     await page.waitForSelector('a[class*="AppTile_tile"]', { timeout: 60000 }); await page.waitForTimeout(2500);
-    const tiles = await page.$$eval('a[class*="AppTile_tile"], .vp-stat', a => a.map(x => [(x.querySelector('h2, .vp-stat-label') || x).textContent.trim(), x.getAttribute('href')])), fail = [];
-    for (const [name, href] of tiles) {
+    const skip = page.locator('#vipers-root .vp-tour button:has-text("Skip")'); if (await skip.isVisible().catch(() => false)) await skip.click();      // (the welcome of a first visit)
+    const tiles = await page.$$eval('a[class*="AppTile_tile"], .vp-stat', a => a.map(x => [(x.querySelector('h2, .vp-stat-label') || x).textContent.trim(), x.getAttribute('href'), x.href])), fail = [];
+    for (const [name, href, full] of tiles) {
       if (/to-billing/.test(href)) continue;
-      await page.goto(new URL(href, page.url()).href, { waitUntil: 'domcontentloaded' });
+      await page.goto(full, { waitUntil: 'domcontentloaded' });
       const outs = () => page.evaluate(() => [...document.querySelectorAll('a, button')].filter(e => { const q = e.getBoundingClientRect(); return /^\s*log\s?out\s*$/i.test(e.textContent) && q.width > 4 && q.height > 4 && q.top >= 0 && q.top < 90 && q.right > 0 && q.left < innerWidth; }).length);
       const up = await page.waitForFunction(() => document.querySelector('#vipers-root') && [...document.querySelectorAll('input, button, a, [role=tab]')].some(e => !e.closest('#vipers-root') && !/^vp-/.test(e.id) && e.getBoundingClientRect().width > 15), null, { timeout: 45000 }).then(() => true, () => false);
       await page.waitForTimeout(1500); const refused = await page.evaluate(() => /have the relevant privilege|TypeError/.test(document.body.innerText));

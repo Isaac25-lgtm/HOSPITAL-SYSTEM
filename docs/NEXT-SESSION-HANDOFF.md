@@ -204,12 +204,18 @@ servers. If the repository becomes private, the server needs a read-only deploy 
 - Do not touch the owner's other Google Cloud projects. Keep Crater's copyright line.
 - Commit after every phase and update this file. Ask before changing `main`.
 
-## 6a. Now with Codex (23 Dec)
+## 6a. Codex's audit of 23 December
 
-The owner asked Codex to audit everything before people continue testing: [CODEX-AUDIT-HANDOFF-2026-12-23.md](CODEX-AUDIT-HANDOFF-2026-12-23.md).
-Its report will be `docs/PRODUCTION-AUDIT-2026-12-23.md`. Do not change the application while the audit runs, unless the owner asks.
-The demo and the newest package are `d34bc999594f`: Home figures open only screens the role may use (`wf-home-cards.js`), and a refused
-page offers Home and Log out.
+Its seven findings are corrected: [PRODUCTION-AUDIT-2026-12-23-RESPONSE.md](PRODUCTION-AUDIT-2026-12-23-RESPONSE.md) has every change, its
+proof, what we found ourselves (the Cashier could read clinical records), the results, and what Codex is asked to check again. Demo and
+package: `fa01a1c949bc`. Codex judged: online demo yes, offline rehearsal conditionally, real patients not yet.
+
+- **The name Bahmni is not to be seen by users** (owner, 23 Dec). Screens are clean and `ux-sweep.js` watches them. The credits in "About &
+  licences" and Crater's copyright line stay: the licences require them.
+- New addresses `/hospital/...` and `/app/...` beside the old ones. **The owner is looking at them**; if approved, make them the default (front
+  door, the hospital's start page in `lan-edge.py`, links in the documents) and let the suites use them.
+- Any new service or address under `/openmrs` is closed until it is named in `@omrsadmin` (`edge/Caddyfile`); for a role without
+  `Get Observations` also until it is named in `BAHMNI_OPEN` (`server.js`).
 
 ## 7. Waiting for the owner
 
