@@ -181,7 +181,11 @@ async function invoice(last, items, pay) {
     const id = page.url().match(/invoices\/(\d+)/)[1];
     if (pay) {
       await page.goto(`${BILL}/admin/payments/${id}/create`, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(2500);
+      // as a cashier: wait until the form shows the patient, choose Cash, save
+      await page.waitForFunction(n => { const l = [...document.querySelectorAll('label')].find(x => /^\s*Customer/.test(x.textContent)), g = l && l.parentElement && l.parentElement.parentElement; return g && g.innerText.indexOf(n) >= 0; }, last, { timeout: 30000 });
+      const mode = page.locator('label:has-text("Payment Mode"):visible').first(); await mode.evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(500);
+      const lb = await mode.boundingBox(); await page.mouse.click(lb.x + 60, lb.y + lb.height + 22); await page.waitForTimeout(700);
+      await page.locator('li:visible, [role=option]:visible').filter({ hasText: /^\s*Cash\s*$/ }).first().click({ timeout: 10000 });
       await page.locator('button:has-text("Save Payment"):visible').first().click();
       await page.waitForURL(/payments\/\d+\/view/, { timeout: 30000 });
     }
