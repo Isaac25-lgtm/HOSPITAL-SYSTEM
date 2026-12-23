@@ -37,6 +37,9 @@ async function browser(viewport = { width: 1366, height: 768 }) {
     if (q.method() === 'GET' || !/\/openmrs\/ws\/|\/api\/v1\//.test(q.url()) || /auditlog|\/session/.test(q.url())) return;
     console.log('CAPTURE ' + JSON.stringify({ m: q.method(), u: q.url().replace(/^https?:\/\/[^/]+/, ''), b: (q.postData() || '').slice(0, 60000) }));
   });
+  // TRACE=1: which data services do the screens of this suite use? (method, answer, address; ids shortened) - the basis for what each
+  // role may ask (server.js, clinicalGate)
+  if (process.env.TRACE === '1') page.on('response', r => { const x = new URL(r.url()); if (/^\/openmrs\/ws\//.test(x.pathname)) console.log('TRACE ' + r.request().method() + ' ' + r.status() + ' ' + (x.pathname + decodeURIComponent(x.search)).replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, 'ID').replace('/openmrs/ws/', '').slice(0, 420)); });
   return { b, ctx, page, errors };
 }
 

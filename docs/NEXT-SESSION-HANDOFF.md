@@ -217,6 +217,31 @@ package: `fa01a1c949bc`. Codex judged: online demo yes, offline rehearsal condit
 - Any new service or address under `/openmrs` is closed until it is named in `@omrsadmin` (`edge/Caddyfile`); for a role without
   `Get Observations` also until it is named in `BAHMNI_OPEN` (`server.js`).
 
+## 6b. Paused by the owner on 23 December: where to go on
+
+Codex's [recheck](PRODUCTION-AUDIT-2026-12-23-RECHECK.md): demo yes, trial at a site with fictional data yes, real patients no. All its findings
+were confirmed in the code. **None is corrected yet; nothing of this list is deployed.** The demo and the package stay `fa01a1c949bc`.
+
+1. **Backup** (`backup-verify.sh`): the kind of server is guessed from the files that should be checked. Record it at installation, and let any
+   trace of a hospital (`lan-ca`, `install-state/done`, profile, `site.json`) demand all parts, `hospital/answers.env` too. The recovery should
+   also bring back the hospital's own names from the copy, not only the certificate.
+2. **Billing sync** (`auth-check.sh`): `idle` only for a hospital without patients, events, failures and marker; a pending event from the future
+   is `unknown`; restart only when the marker has not moved since the last look (a backlog that shrinks is left alone).
+3. **Reception and Laboratory** read too much. Decide by role, not by `Get Observations`: full reading for `app:clinical` or `app:adt`. What the
+   other two really use was recorded with `TRACE=1` (new option of `tests/lib.js`):
+   - Reception: FHIR `Encounter?subject:Patient=`, `DocumentReference`; `bahmnicore/observations` for height, weight and BMI only;
+     `encounter` with ids only, or of the type "Patient Document"; `bahmniencounter/find` (its body must be looked at);
+     `visitDocument/uploadDocument`.
+   - Laboratory: FHIR `DiagnosticReport` (also `$fetch-bundle`, `$submit-bundle`); `bahmnicore/orders`; `bahmnicore/sql`; `obs?concept=<one
+     laboratory test>&v=full`; `visit` with encounters without observations; `order/<id>/fulfillerdetails`. (The rest of that recording
+     belongs to the doctor's part of `wf-lab.js`.)
+4. `lan.sh set` by hand should take the maintenance lock. When the add-on cannot check access (503), staff should see "try again".
+5. `tests/unit-overlay.js` and `docs/audit-support/dec12-resilience.js` stopped working when `here()` and the early redirect came into
+   `vipers.js`: repair both and add them to the checks of `update.sh`.
+6. Afterwards the whole round on a clean hospital server again (ask the owner before creating the paid server).
+
+The new addresses wait for the owner's domain name; do not ask before.
+
 ## 7. Waiting for the owner
 
 - The two owner passwords (OpenMRS `superman`, Crater owner) should be changed; the owner said "for now no password" (22 Dec): do not keep asking. They were visible in the server's process list while
