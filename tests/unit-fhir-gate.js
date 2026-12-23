@@ -3,7 +3,7 @@
 const http = require('http'), { spawn } = require('child_process'), os = require('os'), fs = require('fs'), path = require('path');
 let failed = 0, lookups = 0, down = false;
 const ok = (s, p, n = '') => { if (!p) failed++; console.log(`${p ? 'PASS' : 'FAIL'} | ${s}${n ? ' | ' + n : ''}`); };
-const USERS = { doc: ['Get Observations', 'Get Patients'], cash: ['Get Patients'] };
+const USERS = { doc: ['Get Observations', 'Get Patients'], cash: ['Get Patients'], boss: ['Get Patients', 'Get Observations', 'app:admin'] };
 const omrs = http.createServer((q, r) => {
   lookups++; if (down) return q.socket.destroy();
   const c = (/JSESSIONID=(\w+)/.exec(q.headers.cookie || '') || [])[1] || (q.headers.authorization === 'Basic Y2FzaA==' ? 'cash' : '');
@@ -32,7 +32,10 @@ const F = '/openmrs/ws/fhir2/R4';
   for (const u of Object.values(nested)) if (await ask(u, 'doc') !== 204) ok('a doctor gets ' + u, false);
   ok('the cashier is refused: the form in a request body', await ask('/openmrs/ws/rest/v1/visit', 'cash', 'POST', { 'Content-Type': 'application/x-www-form-urlencoded' }) === 403);
   for (const r of ['DiagnosticReport', 'Encounter', 'ServiceRequest', 'MedicationRequest', 'Condition', 'AllergyIntolerance']) ok(`the cashier is refused: ${r}`, await ask(`${F}/${r}?patient=1`, 'cash') === 403 && await ask(`${F}/${r}?patient=1`, 'doc') === 204);
-  lookups = 0; const plain = ['/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid)&limit=100', V + 'custom:(uuid,visitType,startDatetime,stopDatetime,location,encounters:(uuid))', '/openmrs/ws/rest/v1/patient/abc?v=full', '/openmrs/ws/rest/v1/visittype?v=full', '/openmrs/ws/rest/v1/concept?q=obstetric', '/openmrs/ws/rest/v1/appointments/search'];
+  for (const u of ['bahmnicore/observations?patientUuid=1&concept=Pulse', 'bahmnicore/observations/flowSheet?patientUuid=1', 'bahmnicore/drugOrders/drugOrderDetails?patientUuid=1', 'bahmnicore/drugOGram/regimen?patientUuid=1', 'bahmnicore/diseaseSummaryData?patientUuid=1', 'bahmnicore/bahmniencounter/find', 'emrapi/encounter/active?patientUuid=1', 'bahmnicore/somethingNew', 'bahmni/somethingNew'])
+    ok('the cashier is refused: ' + u.split('?')[0], await ask('/openmrs/ws/rest/v1/' + u, 'cash') === 403 && await ask('/openmrs/ws/rest/v1/' + u, 'doc') === 204);
+  ok('the audit log is read by the administrator only, and written by every screen', await ask('/openmrs/ws/rest/v1/auditlog?limit=5', 'doc') === 403 && await ask('/openmrs/ws/rest/v1/auditlog', 'boss') === 204 && await ask('/openmrs/ws/rest/v1/auditlog', 'cash', 'POST') === 204);
+  lookups = 0; const plain = ['/openmrs/ws/rest/v1/bahmnicore/sql/globalproperty?property=x', '/openmrs/ws/rest/v1/bahmnicore/config/bahmniencounter?callerContext=x', '/openmrs/ws/rest/v1/bahmnicore/visitLocation/abc', '/openmrs/ws/rest/v1/bahmni/app/setting?module=x', '/openmrs/ws/rest/v1/bahmni/search/patient/lucene?q=a', '/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid)&limit=100', V + 'custom:(uuid,visitType,startDatetime,stopDatetime,location,encounters:(uuid))', '/openmrs/ws/rest/v1/patient/abc?v=full', '/openmrs/ws/rest/v1/visittype?v=full', '/openmrs/ws/rest/v1/concept?q=obstetric', '/openmrs/ws/rest/v1/appointments/search'];
   for (const u of plain) if (await ask(u, 'cash') !== 204) ok('the cashier may ask ' + u, false); ok("the cashier's own work passes without a look-up", lookups === 0, lookups + ' look-ups');
   down = true;
   ok('no answer from OpenMRS: no data', await ask(F + '/Observation', 'newperson') === 503);

@@ -580,9 +580,13 @@ const FHIR_OBS = /observation|_revinclude|_include|_has\b|\$(?:everything|lastn|
 const FHIR_READ = /\/(diagnosticreport|encounter|servicerequest|medicationrequest|medicationdispense|condition|allergyintolerance|procedure|immunization|episodeofcare)\b/i;
 // The other interface (ws/rest) checks who asks for observations, orders or encounters directly, but not when they come inside another
 // answer: "visit?v=full" gave the cashier vital signs and prescriptions (found 23 Dec 2026). So the wanted form (v=) decides.
+// Bahmni's own services (bahmni, bahmnicore, emrapi, bahmniie) check only sometimes: vital signs, prescriptions and flow sheets came back to
+// the cashier (found 23 Dec 2026). For a role without the right, only what registration and sign-in need stays open.
+const BAHMNI_OPEN = /\/(bahmnicore\/(config|sql\/globalproperty|facilityLocation|visitLocation|search\/patient|patientprofile|patientImage|visit\/(summary|startVisitDate|endVisit)|whoami)|bahmni\/(app\/setting|search\/patient|terminologies)|bahmniie\/form\/(latestPublishedForms|allForms))\b/i;
 function restSensitive(u, type) {
   if (/form/i.test(type || '')) return true;                                  // v= could also stand in a form's body
   const path = u.split('?')[0], q = u.slice(path.length + 1);
+  if (/\/(bahmni|bahmnicore|emrapi|bahmniie)\//i.test(path) && !BAHMNI_OPEN.test(path)) return true;
   for (const m of q.matchAll(/(?:^|[?&;])v=([^&]*)/gi)) {
     const v = m[1].replace(/\s|\+/g, '');
     if (/\b(obs\w*|diagnos\w*|orders?|groupmembers|conditions?|allerg\w*)\b/i.test(v)) return true;
@@ -600,18 +604,20 @@ function fhirSensitive(method, uri, type) {
 const fhirSeen = new Map();
 async function fhirGate(req, res) {
   const pass = () => { res.writeHead(204); res.end(); };
-  if (!fhirSensitive(req.headers['x-forwarded-method'], req.headers['x-forwarded-uri'], req.headers['content-type'])) return pass();
+  // who looked at which patient: for the administrator only (every screen may add to the audit log, none but Admin reads it)
+  const audit = /\/auditlog\b/i.test(String(req.headers['x-forwarded-uri'] || '')) && /^(GET|HEAD)$/i.test(req.headers['x-forwarded-method'] || 'GET');
+  if (!audit && !fhirSensitive(req.headers['x-forwarded-method'], req.headers['x-forwarded-uri'], req.headers['content-type'])) return pass();
   const basic = /^Basic [A-Za-z0-9+/=]+$/.test(req.headers.authorization || '') ? req.headers.authorization : '';
-  const key = crypto.createHash('sha256').update(String(req.headers.cookie || '') + '|' + basic).digest('hex');
+  const key = crypto.createHash('sha256').update((audit ? 'audit|' : '') + String(req.headers.cookie || '') + '|' + basic).digest('hex');
   const known = fhirSeen.get(key);
   if (known && Date.now() - known.at < 30000) return known.may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
   let user;
   try { user = await openmrsUser(req, basic); } catch (e) { log('fhir access check failed:', e.message); return send(res, 503, { error: 'access check unavailable, try again' }); }
   if (!user) return pass();                                                  // not signed in: OpenMRS itself answers 401
-  const may = (user.privileges || []).some(p => p.name === 'Get Observations') || (user.roles || []).some(r => r.name === 'System Developer');
+  const may = (user.privileges || []).some(p => p.name === (audit ? 'app:admin' : 'Get Observations')) || (user.roles || []).some(r => r.name === 'System Developer');
   if (fhirSeen.size > 2000) fhirSeen.clear();
   fhirSeen.set(key, { may, at: Date.now() });
-  if (!may) log('clinical data refused: role without Get Observations');
+  if (!may) log((audit ? 'audit log' : 'clinical data') + ' refused:', String(req.headers['x-forwarded-uri'] || '').split('?')[0].replace(/[0-9a-f-]{30,}/g, 'ID').slice(0, 120));
   return may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
 }
 

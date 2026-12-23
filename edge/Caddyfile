@@ -238,15 +238,19 @@ Disallow: /" 200
 		handle @register {
 			reverse_proxy vipers-addons:8080
 		}
-		# OpenMRS's own administration pages (accounts, roles, modules) are for the owner on the server, not the internet
-		@omrsadmin path_regexp (?i)^/openmrs[^/]*/+(admin|module/legacyui|ms/legacyui|owa/addonmanager)
+		# OpenMRS's own older pages (accounts, roles, modules, raw dumps of records) are for the owner on the server. Open are only the
+		# addresses the hospital's screens use, written plainly: no ;x=1, // or /../ (they reach other pages; found 23 Dec 2026)
+		@omrsadmin {
+			path_regexp (?i)^/openmrs
+			not path_regexp ^/openmrs/(ws/(rest/v1|fhir2/R4)(/[^;]*)?|auth|vipers-stats(/.*)?|login\.htm|module/addresshierarchy/ajax/[A-Za-z]+\.form)$
+		}
 		handle @omrsadmin {
 			respond "Not available from here." 403
 		}
 		# FHIR: observations only for roles that may read them (the module itself does not check; see fhirGate in server.js).
 		# Matched anywhere in the address, because OpenMRS also serves the module under a second path. The same question is asked
 		# for the other interface (ws/rest) when the wanted form of the answer may carry clinical records inside.
-		@fhir expression `{path}.matches("(?i)fhir2") || ({path}.matches("(?i)/ws.*rest") && ({query}.matches("(?i)obs|encounter|full|order|diagnos|allerg|condition|group|%") || {header.Content-Type}.matches("(?i)form")))`
+		@fhir expression `{path}.matches("(?i)fhir2") || ({path}.matches("(?i)/ws.*rest") && ({path}.matches("(?i)bahmni|emrapi|auditlog") || {query}.matches("(?i)obs|encounter|full|order|diagnos|allerg|condition|group|%") || {header.Content-Type}.matches("(?i)form")))`
 		handle @fhir {
 			forward_auth vipers-addons:8080 {
 				uri /vipers-gate/fhir

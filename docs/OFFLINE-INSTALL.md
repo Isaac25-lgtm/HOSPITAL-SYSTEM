@@ -34,7 +34,7 @@
 - After a power cut the server starts everything by itself in 5 to 10 minutes. Until then the sign-in page says that the system is
   starting, and continues by itself.
 - `sudo vipers health` shows whether everything runs.
-- If new patients do not reach Billing, the server tries to repair it by itself; after 6 minutes the administrator sees "Billing needs
+- If new patients do not reach Billing, the server tries to repair it by itself; after about 10 minutes the administrator sees "Billing needs
   attention" on the Home screen.
 
 ## If the server is lost
