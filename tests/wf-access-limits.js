@@ -22,6 +22,7 @@ const READS = {
   'vital signs (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/observations?patientUuid=${P}&concept=Pulse&concept=Temperature&numberOfVisits=5`,
   'prescriptions (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/drugOrders?patientUuid=${P}&numberOfVisits=5`,
   'laboratory results (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/labOrderResults?patientUuid=${P}&numberOfVisits=5`,
+  'records inside the visits, double slash': `/openmrs//ws/rest/v1/visit?patient=${P}&includeInactive=true&v=full`,
   'records inside the visits in full': `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=true&v=full`,
 };
 (async () => {
@@ -37,7 +38,7 @@ const READS = {
       }, [m, u, body]);
       // refused = the server said so. An outage, a timeout or any other error proves nothing about access (Codex audit 23 Dec 2026)
       const refused = r => r.s === 401 || r.s === 403;
-      const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || r.j.visitDrugOrders || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).filter(v => !v.encounters || v.encounters.some(e => (e.obs || []).length || (e.orders || []).length)).length;
+      const count = r => r.s !== 200 || !r.j ? 0 : Array.isArray(r.j) ? r.j.length : (r.j.results || Object.entries(r.j).filter(([k, x]) => k !== 'entry' && k !== 'link' && Array.isArray(x) && x.length).map(([, x]) => x)[0] || (r.j.entry || []).filter(e => !e.resource || e.resource.resourceType !== 'Patient')).filter(v => !v.encounters || v.encounters.some(e => (e.obs || []).length || (e.orders || []).length)).length;
       const me = async () => (await call('GET', '/openmrs/ws/rest/v1/session?v=custom:(user:(uuid,roles:(uuid,name),privileges:(name)))')).j.user;
       const was = await me(), names = u => u.roles.map(r => r.name).sort().join(',');
       if (user === 'demo.doctor' || user === 'demo.cashier') {
@@ -48,7 +49,7 @@ const READS = {
         }
       }
       // closed for everybody on the public side: OpenMRS's own older pages and second paths; the audit log for all but the administrator
-      const shut = []; for (const u of ['/openmrs/patientDashboard.form?patientId=15', '/openmrs/personDashboard.form?personId=15', '/openmrs/options.form', '/openmrs/index.htm', '/openmrs/admin/users/users.list', `/openmrs/ms/fhir2Servlet/Observation?patient=${P}`, '/openmrs/ws/atomfeed/encounter/recent', '/openmrs//ws/rest/v1/session', '/openmrs/ws/rest;x=1/v1/session', '/openmrs/ws/rest/v1/..;/..;/..;/options.form']) { const r = await call('GET', u); if (r.s !== 403) shut.push(`${u.split('?')[0]} ${r.s}`); }
+      const shut = []; for (const u of ['/openmrs/patientDashboard.form?patientId=15', '/openmrs/personDashboard.form?personId=15', '/openmrs/options.form', '/openmrs/index.htm', '/openmrs/module/legacyui/x.form', `/openmrs/ms/fhir2Servlet/Observation?patient=${P}`, '/openmrs/ws/atomfeed/encounter/recent', '/openmrs/ws/rest;x=1/v1/session', '/openmrs/ws/rest/v1/..;/..;/..;/options.form']) { const r = await call('GET', u); if (r.s !== 403) shut.push(`${u.split('?')[0]} ${r.s}`); }
       ok(`${user}: older pages and side doors are shut`, !shut.length, shut.join(', '));
       const al = await call('GET', '/openmrs/ws/rest/v1/auditlog?limit=5'); ok(`${user}: the audit log is ${user === 'demo.admin' ? 'open to the administrator' : 'refused'}`, al.s === (user === 'demo.admin' ? 200 : 403), 'HTTP ' + al.s);
       if (user === 'demo.lab') labUser = was.uuid;

@@ -18,6 +18,15 @@ async function role(user) {
       await page.waitForTimeout(2500); const d = await denied(page);
       ok(`${user}: "${label}" opens a screen this role may use`, seen && !d, new URL(href).pathname + (d ? ' refused' : seen ? '' : ' stayed empty'));
     }
+    // a patient opened in Registration, as after a search: the page and no red box (Bahmni shows one for every refused question)
+    const id = await page.evaluate(() => fetch('/openmrs/ws/rest/v1/visit?includeInactive=false&v=custom:(uuid,patient:(uuid))&limit=1', { headers: { Accept: 'application/json' } }).then(r => r.json()).then(j => (j.results[0] || { patient: {} }).patient.uuid));
+    if (id) {
+      await page.goto('about:blank'); await page.goto(`${BASE}/bahmni/registration/#/patient/${id}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => [...document.querySelectorAll('input')].some(e => e.value && /given|first/i.test(e.id + e.name)), null, { timeout: 45000 }).catch(() => {}); await page.waitForTimeout(3500);
+      const red = await page.evaluate(() => [...document.querySelectorAll('div, p, span')].filter(e => e.children.length < 4 && e.getBoundingClientRect().height > 5 && /TypeError|Cannot read prop|relevant privilege|unexpected issue|does not exist/i.test(e.textContent)).map(e => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120))[0] || '');
+      const opened = await page.evaluate(() => [...document.querySelectorAll('input')].some(e => e.value && e.getBoundingClientRect().width > 20));
+      ok(`${user}: a patient opens in Registration without an error message`, opened && !red, red || (opened ? '' : 'page stayed empty'));
+    }
     if (user === 'demo.reception') {
       await page.goto('about:blank'); await page.goto(BASE + '/bahmni/clinical/#/default/patient/search', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => /have the relevant privilege/.test(document.body.textContent), null, { timeout: 45000 }).catch(() => {});

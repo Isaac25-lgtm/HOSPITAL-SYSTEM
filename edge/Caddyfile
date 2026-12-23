@@ -254,6 +254,12 @@ Disallow: /" 200
 		handle @fhir {
 			forward_auth vipers-addons:8080 {
 				uri /vipers-gate/fhir
+				# registration's question about its own notes, asked for a role that may not read them: none (see REG_NOTES in server.js)
+				@none header X-Vipers-Empty *
+				handle_response @none {
+					header Content-Type application/json
+					respond `{"results":[]}` 200
+				}
 			}
 			reverse_proxy https://proxy:443 {
 				header_up Host {host}

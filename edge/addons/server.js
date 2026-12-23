@@ -602,6 +602,11 @@ function fhirSensitive(method, uri, type) {
   return !/^(GET|HEAD|OPTIONS)$/i.test(method || 'GET') && !/\/R\d\/[A-Za-z]+/.test(u.split('?')[0]);   // a bundle sent to the base address
 }
 const fhirSeen = new Map();
+// Refusals look like OpenMRS's own: Bahmni's older screens read error.message and fall over anything else (23 Dec 2026)
+const refusal = text => ({ error: { message: "User is logged in but doesn't have the relevant privilege: " + text, code: 'vipers' } });
+// Registration asks this for every patient it opens (are there notes from registration? numbers only). Bahmni shows a red box for any
+// refusal, so a cashier met one on every patient. For them the answer is an empty list (the web server gives it, see Caddyfile).
+const REG_NOTES = /^\/openmrs\/ws\/rest\/v1\/encounter\?(?=[^#]*\bpatient=)(?=[^#]*\bv=custom:\(uuid,obs:\(uuid\)\)(?:&|$))/;
 async function fhirGate(req, res) {
   const pass = () => { res.writeHead(204); res.end(); };
   // who looked at which patient: for the administrator only (every screen may add to the audit log, none but Admin reads it)
@@ -610,7 +615,9 @@ async function fhirGate(req, res) {
   const basic = /^Basic [A-Za-z0-9+/=]+$/.test(req.headers.authorization || '') ? req.headers.authorization : '';
   const key = crypto.createHash('sha256').update((audit ? 'audit|' : '') + String(req.headers.cookie || '') + '|' + basic).digest('hex');
   const known = fhirSeen.get(key);
-  if (known && Date.now() - known.at < 30000) return known.may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
+  const refuse = () => { if (!audit) { let u = String(req.headers['x-forwarded-uri'] || ''); try { u = decodeURIComponent(u); } catch (e) { /* as it is */ } if (REG_NOTES.test(u)) res.setHeader('X-Vipers-Empty', '1'); }
+    return send(res, 403, refusal(audit ? 'reading the audit log' : 'reading clinical records')); };
+  if (known && Date.now() - known.at < 30000) return known.may ? pass() : refuse();
   let user;
   try { user = await openmrsUser(req, basic); } catch (e) { log('fhir access check failed:', e.message); return send(res, 503, { error: 'access check unavailable, try again' }); }
   if (!user) return pass();                                                  // not signed in: OpenMRS itself answers 401
@@ -618,7 +625,7 @@ async function fhirGate(req, res) {
   if (fhirSeen.size > 2000) fhirSeen.clear();
   fhirSeen.set(key, { may, at: Date.now() });
   if (!may) log((audit ? 'audit log' : 'clinical data') + ' refused:', String(req.headers['x-forwarded-uri'] || '').split('?')[0].replace(/[0-9a-f-]{30,}/g, 'ID').slice(0, 120));
-  return may ? pass() : send(res, 403, { error: 'Your role may not read clinical observations.' });
+  return may ? pass() : refuse();
 }
 
 // ---------- static ----------
