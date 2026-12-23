@@ -15,12 +15,16 @@ async function role([card, user]) {
     for (const [name, href] of tiles) {
       if (/to-billing/.test(href)) continue;
       await page.goto(new URL(href, page.url()).href, { waitUntil: 'domcontentloaded' });
+      const outs = () => page.evaluate(() => [...document.querySelectorAll('a, button')].filter(e => { const q = e.getBoundingClientRect(); return /^\s*log\s?out\s*$/i.test(e.textContent) && q.width > 4 && q.height > 4 && q.top >= 0 && q.top < 90 && q.right > 0 && q.left < innerWidth; }).length);
       const up = await page.waitForFunction(() => document.querySelector('#vipers-root') && [...document.querySelectorAll('input, button, a, [role=tab]')].some(e => !e.closest('#vipers-root') && !/^vp-/.test(e.id) && e.getBoundingClientRect().width > 15), null, { timeout: 45000 }).then(() => true, () => false);
       await page.waitForTimeout(1500); const refused = await page.evaluate(() => /have the relevant privilege|TypeError/.test(document.body.innerText));
+      if (/^\/(hospital|appointments)\//.test(new URL(page.url()).pathname)) { const n = await outs(); if (n !== 1) fail.push(`${name}: ${n} Log out buttons`); }
       if (!up || refused || /bahmni/i.test(new URL(page.url()).pathname)) fail.push(`${name}: ${new URL(page.url()).pathname}${up ? '' : ' empty'}${refused ? ' refused' : ''}`);
     }
+    const named = tiles.filter(t => /bahmni/i.test(t[1])); ok(`${card}: no link on Home names the old address`, !named.length, named.map(t => t[1]).join(', '));
     ok(`${card}: ${tiles.length} tiles and figures open under the new addresses`, !fail.length, fail.join('; '));
     await page.goto(BASE + '/bahmni-v2/home/', { waitUntil: 'domcontentloaded' }); ok(`${card}: an old address leads to the new one`, /\/app\/home/.test(page.url()), new URL(page.url()).pathname);
+    await page.goto(BASE + '/hospital/home/', { waitUntil: 'domcontentloaded' }); ok(`${card}: the sign-in address, opened while signed in, leads to Home`, await page.waitForURL(/\/app\/home/, { timeout: 30000 }).then(() => true, () => false), new URL(page.url()).pathname);
     await page.waitForTimeout(3500); const out = page.locator('#vp-hdr-logout, button:has-text("Log out"):visible').first(); await out.click(); await page.waitForURL(/\/hospital\/home/, { timeout: 45000 }).catch(() => {});
     ok(`${card}: Log out leads to the sign-in page under its new address`, /\/hospital\/home/.test(page.url()), new URL(page.url()).pathname);
     const old = [...new Set(seen.filter(x => /^\/bahmni/.test(x)))]; ok(`${card}: the old name never stood in the address bar, nothing missing`, !old.length && !lost.size, [...old, ...lost].slice(0, 5).join(', '));

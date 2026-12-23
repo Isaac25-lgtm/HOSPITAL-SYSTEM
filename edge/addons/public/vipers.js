@@ -46,6 +46,11 @@
   if (BILLING) billingSessionWatch();
   // The screens also have addresses without the base software's name: /hospital/... and /app/... (edge/Caddyfile). Everything in this
   // file that asks "which screen is this?" goes through here() and keeps thinking in the original addresses.
+  // ... and links people can see or copy are shown in the form this browser uses
+  function neat(u) { return NEW_ADDR.test(location.pathname) || /(^|; )vp_addr=new/.test(document.cookie) ? u.replace(/^\/bahmni-v2\//, '/app/').replace(/^\/bahmni\//, '/hospital/') : u; }
+  var NEW_ADDR = /^\/(app|hospital)\//;
+  // a page from the browser's own store never asked the server, which would have led it to the new address
+  if (window.top === window && /^\/bahmni(-v2)?\//.test(location.pathname) && neat(location.pathname) !== location.pathname) { location.replace(neat(location.pathname) + location.search + location.hash); return; }
   function here() { return location.pathname.replace(/^\/app(?=\/|$)/, '/bahmni-v2').replace(/^\/hospital(?=\/|$)/, '/bahmni'); }
   function billingInside() { return /^\/admin(\/|$)/.test(here()); }
   function billingSessionWatch() {
@@ -611,6 +616,8 @@
   }
   // hints, tips and labels read aloud: the same names in attributes
   function brandAttrs(root) {
+    var links = document.querySelectorAll('a[href^="/bahmni/"], a[href^="/bahmni-v2/"]');
+    for (var k = 0; k < links.length; k++) { var h0 = links[k].getAttribute('href'), h1 = neat(h0); if (h1 !== h0) links[k].setAttribute('href', h1); }
     var list = (root.querySelectorAll ? root : document).querySelectorAll('[placeholder], [title], [aria-label], [alt]');
     for (var i = 0; i < list.length; i++) ['placeholder', 'title', 'aria-label', 'alt'].forEach(function (a) {
       var t = list[i].getAttribute(a);
@@ -1660,7 +1667,7 @@
     var btn = document.getElementById('vp-hdr-logout');
     var u = BILLING ? null : (document.getElementById('user-global-action') || document.querySelector('[data-testid="global-action-user"]'));
     // older screens (Patient Documents, In-Patient, ...) keep Log out behind a small user icon at the header's right end
-    var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info') : null;
+    var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info, .reg-header .btn-user-info') : null;
     if (old) u = old;
     if (!u && /^\/vipers-stats/.test(here())) u = document.querySelector('.bs-home');
     if (!u && /^\/lab(\/|$)/.test(here())) u = document.querySelector('header button[name="Users"]');
@@ -1672,7 +1679,9 @@
       btn.innerHTML = HDR_OUT_ICON + '<span>Log out</span>';
     }
     btn.classList.toggle('vp-hdr-logout-old', !!old);   // floats beside the icon (both float right)
-    if (u.nextSibling !== btn) u.parentNode.insertBefore(btn, u.nextSibling);
+    // the icon's own menu must stay its next neighbour, or it hangs open with a second Logout: on older screens the button goes before
+    if (old) { if (btn.nextSibling !== u) u.parentNode.insertBefore(btn, u); }
+    else if (u.nextSibling !== btn) u.parentNode.insertBefore(btn, u.nextSibling);
     // In-Patient also shows a plain "Logout" link beside the Home button: one clear Log out is enough (the copy in the
     // user icon's menu, at the right end, stays)
     if (old) Array.prototype.forEach.call(document.querySelectorAll('.opd-header-wrapper ul > li > a'), function (a) {
@@ -2060,6 +2069,8 @@
   function onRoute() {
     // the IPD "care view" dashboard needs a module Bahmni Lite does not include: send old links to the ward screens
     if (/\/bahmni\/adt/.test(here()) && /careViewDashboard/.test(location.hash)) { location.replace('/bahmni/adt/#/patient/search'); return; }
+    // the older home page (shown when the sign-in address is opened while signed in) has odd tiles: go to the proper Home
+    if (!BILLING && /^\/bahmni\/home/.test(here()) && /^#\/dashboard/.test(location.hash)) { location.replace(neat('/bahmni-v2/home/')); return; }
     var id = pageId(), url = here() + location.hash;
     if (id === lastPage) return;
     // page class on <html> lets the stylesheet apply phone fixes to specific screens only
