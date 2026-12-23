@@ -47,7 +47,11 @@ sync_age() { local a; a=$(timeout 15 docker inspect -f '{{.State.StartedAt}}' ba
 sync_refused() {
   local a f s out; a=$(sync_age) || return 2; [ "$a" -lt 60 ] || a=60; s=$(date -u -d "@$(( $(date +%s) - a ))" +%Y-%m-%dT%H:%M:%S)
   f=$(timeout 15 docker inspect -f '{{.LogPath}}' bahmni-lite-crater-atomfeed-1 2>/dev/null) && [ -r "$f" ] || return 2
-  out=$(tail -c 3000000 "$f" | jq -rR --arg s "$s" 'fromjson? | select(.time >= $s) | .log' 2>/dev/null) || return 2
+  out=$(tail -c 3000000 "$f" | python3 -Ic 'import json, sys
+for l in sys.stdin.buffer:
+    try: j = json.loads(l)
+    except ValueError: continue          # (the first line can be cut in the middle)
+    if j.get("time", "") >= sys.argv[1]: sys.stdout.buffer.write(j.get("log", "").encode("utf-8", "replace"))' "$s" 2>/dev/null) || return 2
   grep -qE 'Unexpected response status 302|Could not authenticate with OpenMRS|JsonParseException' <<< "$out"
 }
 # worth a new start? Each start gets time to show what it can do: 45 seconds for the sign-in, 2 minutes to catch up
