@@ -18,7 +18,7 @@ echo "the copy is complete: $(basename "$F")"; [ "$A" = check ] && exit 0
 if [ "${YES:-}" != REPLACE ]; then read -rp "This replaces ALL patients, visits and bills on this server. Type REPLACE to continue: " Y; [ "$Y" = REPLACE ] || { echo "nothing was changed"; exit 1; }; fi
 exec 9>/run/vipers-ops.lock; flock -w 900 9 || { echo "another maintenance job is running"; exit 1; }
 # 1. what is on this server now (under the same lock)
-export VIPERS_OPS_LOCK_HELD=1; bash $S/backup.sh before-restore > /var/log/vipers-restore.log 2>&1 && echo "present records saved as \"before-restore\"" || { echo "the present records could not be saved; nothing was changed (see /var/log/vipers-restore.log)"; exit 1; }
+export VIPERS_OPS_LOCK_HELD=1; BR=0; bash $S/backup.sh before-restore > /var/log/vipers-restore.log 2>&1 || BR=$?; [[ $BR = [02] ]] && echo "present records saved as \"before-restore\"" || { echo "the present records could not be saved; nothing was changed (see /var/log/vipers-restore.log)"; exit 1; }
 # 2. the system's own passwords belong to the records: the restored accounts expect them. The database passwords stay this server's.
 cp /opt/vipers/secrets/vipers.env "/opt/vipers/secrets/vipers.env.before-restore"
 for k in OPENMRS_OWNER_PASSWORD CRATER_OWNER_PASSWORD; do v=$(grep "^$k=" "$X.server/vipers.env" | cut -d= -f2-); [ -n "$v" ] || { echo "$k missing in the copy"; exit 1; }

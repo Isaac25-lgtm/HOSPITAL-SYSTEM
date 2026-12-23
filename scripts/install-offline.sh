@@ -107,7 +107,10 @@ apply() {   # $1: folder of the kit; $2=back: the programs kept from before
 attempt() { ( trap - ERR; set -Eeuo pipefail; apply "$@"; do_check ) >> $LOG 2>&1; }     # (a process of its own: any failing step ends it)
 if [ "$UPD" = 1 ]; then
   while read -r i; do case "$i" in vipers/*) ;; *) docker image inspect "$i" > /dev/null 2>&1 || { say "this version brings another release of $i: that needs a planned upgrade, not an update. Nothing was changed"; exit 1; } ;; esac; done < "$W/images.txt"
-  CUR=backup; say "saving all records first"; bash $S/backup.sh before-update >> $LOG 2>&1
+  CUR=backup; say "saving all records first"
+  # (backup.sh answers 2 when the backup on this server is complete and only the second copy, on the other disk, was not made)
+  BR=0; bash $S/backup.sh before-update >> $LOG 2>&1 || BR=$?
+  [ $BR = 0 ] || { [ $BR = 2 ] && say "the records are saved on this server; the second copy was NOT made (is the backup disk connected?)"; } || { say "the records could not be saved. Nothing was changed. The reason is at the end of $LOG"; exit 1; }
   R=/opt/vipers/releases; install -d -m 700 $R
   # what runs now is kept once: after an interrupted update (power cut) the half-new state must not take its place
   if [ -s "$ST/updating" ]; then say "an earlier update to $(cat "$ST/updating") was interrupted; the version kept before it stays the one to go back to"

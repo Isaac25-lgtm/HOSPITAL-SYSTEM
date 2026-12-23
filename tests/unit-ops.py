@@ -239,6 +239,7 @@ print('PASS | runner: an expected error is forgiven only by its own address and 
 io, bk_, pm_ = ((ROOT/'scripts'/n).read_text().replace('\r', '') for n in ('install-offline.sh', 'backup.sh', 'production-mode.sh'))
 assert io.index('flock -n 9 ||') < io.index('export VIPERS_OPS_LOCK_HELD=1') < io.index('bash $S/backup.sh before-update') and 'flock -u 9' not in io + rc
 assert all('[ "${VIPERS_OPS_LOCK_HELD:-}" = 1 ] || { exec 9>/run/vipers-ops.lock' in x for x in (bk_, pm_)) and io.index('"$ST/updating"') < io.index('putting version $NEWV')
+assert '[ $BR = 2 ] && say' in io and '[[ $BR = [02] ]]' in rc and 'exit $SECOND' in bk_, 'a missing second disk must not stop an update or a recovery'
 print('PASS | installation, update and restore hold the maintenance lock from start to end; an interrupted update keeps the version to go back to')
 
 # D03: mount sources are files before the first start (also replacing an empty directory Docker made earlier)
