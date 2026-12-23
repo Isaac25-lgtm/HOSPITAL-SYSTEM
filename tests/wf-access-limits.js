@@ -20,7 +20,7 @@ const READS = {
   'diagnoses': `/openmrs/ws/fhir2/R4/Condition?subject:Patient=${P}&category=encounter-diagnosis`,
   'vital signs inside the visits': `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=true&v=custom:(uuid,encounters:(uuid,obs:(uuid,display)))`,
   'vital signs (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/observations?patientUuid=${P}&concept=Pulse&concept=Temperature&numberOfVisits=5`,
-  'prescriptions (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/drugOrders?patientUuid=${P}&numberOfVisits=5`,
+  'prescriptions (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/drugOrders/prescribedAndActive?patientUuid=${P}&numberOfVisits=5&getOtherActive=true`,
   'laboratory results (Bahmni)': `/openmrs/ws/rest/v1/bahmnicore/labOrderResults?patientUuid=${P}&numberOfVisits=5`,
   'records inside the visits, double slash': `/openmrs//ws/rest/v1/visit?patient=${P}&includeInactive=true&v=full`,
   'records inside the visits in full': `/openmrs/ws/rest/v1/visit?patient=${P}&includeInactive=true&v=full`,
