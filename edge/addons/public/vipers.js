@@ -44,7 +44,10 @@
     fs.forEach(function (rej) { try { rej(new TypeError('Billing request stopped: sign-out was not confirmed')); } catch (e) {} });
   }
   if (BILLING) billingSessionWatch();
-  function billingInside() { return /^\/admin(\/|$)/.test(location.pathname); }
+  // The screens also have addresses without the base software's name: /hospital/... and /app/... (edge/Caddyfile). Everything in this
+  // file that asks "which screen is this?" goes through here() and keeps thinking in the original addresses.
+  function here() { return location.pathname.replace(/^\/app(?=\/|$)/, '/bahmni-v2').replace(/^\/hospital(?=\/|$)/, '/bahmni'); }
+  function billingInside() { return /^\/admin(\/|$)/.test(here()); }
   function billingSessionWatch() {
     var gone = false;
     function ended() {
@@ -186,7 +189,7 @@
     (root || document.body).appendChild(m);
     setTimeout(function () { if (m.parentNode) m.parentNode.removeChild(m); }, 20000);
   }
-  if (!BILLING && /^\/appointments(\/|$)/.test(location.pathname)) (function () {
+  if (!BILLING && /^\/appointments(\/|$)/.test(here())) (function () {
     // The form re-commits the OLD AM/PM when a time box loses focus, so a choice made while the box still has focus was
     // undone a moment later. Commit the box first (its blur handler runs synchronously), then apply the choice once.
     // Nothing is restored later: the form's own recalculation of the end time must stay in charge.
@@ -225,7 +228,7 @@
   // Appointments, patient box: when the form repeats its input handler with unchanged text it paints "Loading..." over the
   // answer and never searches again, so the list hangs although the server replied. If "Loading..." stays for 1.5 s with
   // the same text and no search running, repeat the search (last letter off and on). At most twice per text.
-  if (!BILLING && /^\/appointments(\/|$)/.test(location.pathname)) (function () {
+  if (!BILLING && /^\/appointments(\/|$)/.test(here())) (function () {
     var searching = 0, seen = '', since = 0, tries = 0, sOpen = XMLHttpRequest.prototype.open, sSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (m, u) { this.vpSearch = /\/search\/patient/.test(String(u)); return sOpen.apply(this, arguments); };
     XMLHttpRequest.prototype.send = function () {
@@ -245,7 +248,7 @@
   })();
   // Print latest medications on a visit with no prescription: the server says so plainly, but the app shows a generic
   // server error. Show the real answer instead.
-  if (!BILLING && /^\/bahmni-v2\//.test(location.pathname)) (function () {
+  if (!BILLING && /^\/bahmni-v2\//.test(here())) (function () {
     var pOpen = XMLHttpRequest.prototype.open, pSend = XMLHttpRequest.prototype.send;
     function nothing() {
       var old = document.getElementById('vp-print-none'); if (old) old.parentNode.removeChild(old);
@@ -286,11 +289,11 @@
   var letGo = false;
   function unsaved() {
     if (BILLING || letGo) return '';
-    if (/^\/bahmni-v2\/clinical\//.test(location.pathname)) {
+    if (/^\/bahmni-v2\/clinical\//.test(here())) {
       var c = q1('consultation-action-button'), d = q1('action-area-primary-button');
       return c && c.disabled && d && !(d.disabled && /^\s*Done\s*$/.test(d.textContent)) ? 'This consultation' : '';
     }
-    if (/^\/bahmni-v2\/registration\/patient\/new/.test(location.pathname))
+    if (/^\/bahmni-v2\/registration\/patient\/new/.test(here()))
       return [].some.call(document.querySelectorAll('#first-name, #last-name'), function (i) { return i.value.trim(); }) ? 'This registration' : '';
     return '';
   }
@@ -361,7 +364,7 @@
   }
   function conflictLines(l) { return l.map(function (c) { return (c.strong ? 'Recorded allergy: ' : 'Caution, recorded allergy: ') + c.a + '. ' + c.text + '.'; }); }
   function allergyWatch() {
-    var m = /^\/bahmni-v2\/clinical\/([0-9a-f-]{36})/i.exec(location.pathname), tile = m && q1('medication-form-tile-test-id');
+    var m = /^\/bahmni-v2\/clinical\/([0-9a-f-]{36})/i.exec(here()), tile = m && q1('medication-form-tile-test-id');
     if (!tile) { known.id = ''; return; }
     if (known.id !== m[1]) loadAllergies(m[1]);
     var meds = document.querySelectorAll('[data-testid^="medication-name-"]').length, l = meds ? conflicts() : [];
@@ -373,7 +376,7 @@
     box = el('div', { class: 'vp-allergy' + (l.some(function (c) { return c.strong; }) ? '' : ' vp-allergy-soft'), role: 'alert', 'data-key': key }, [el('strong', { text: 'Allergy check' })].concat(lines.map(function (t) { return el('p', { text: t }); })));
     var title = q1('medication-form-title-test-id'); tile.insertBefore(box, title ? title.nextSibling : tile.firstChild);
   }
-  if (!BILLING && /^\/bahmni-v2\//.test(location.pathname)) {
+  if (!BILLING && /^\/bahmni-v2\//.test(here())) {
     setInterval(allergyWatch, 700);
     document.addEventListener('click', function (e) {
       var b = e.target.closest && e.target.closest('[data-testid="action-area-primary-button"]');
@@ -421,7 +424,7 @@
     root.appendChild(ov);
     go.focus();
   }
-  if (!BILLING && /^\/bahmni\/adt(\/|$)/.test(location.pathname)) (function () {
+  if (!BILLING && /^\/bahmni\/adt(\/|$)/.test(here())) (function () {
     var dOpen = XMLHttpRequest.prototype.open, dSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.open = function (m, u) {
       this.vpDischarge = /^POST$/i.test(m) && /\/bahmnicore\/discharge(\?|$)/.test(String(u));
@@ -491,7 +494,7 @@
 
   // ---------------- page detection ----------------
   function pageId() {
-    var p = location.pathname, h = location.hash || '';
+    var p = here(), h = location.hash || '';
     if (BILLING) {
       if (billingLoginPage()) return 'billing-login';
       if (/invoices|payments|estimates/.test(p)) return 'billing-invoices';
@@ -573,7 +576,7 @@
   // free text never consists solely of one of these stock phrases, so it stays untouched everywhere else.
   var CLINICAL_NO_TD = CLINICAL_SEL.replace(/^td, /, '');
   function wholeStockCell(n) {
-    if (!/^\/appointments\//.test(location.pathname)) return false;   // the sentence belongs to the Appointments app
+    if (!/^\/appointments\//.test(here())) return false;   // the sentence belongs to the Appointments app
     var e = n.parentNode, cell = e.closest && e.closest('td');
     if (!cell || e.closest(CLINICAL_NO_TD)) return false;
     // only Bahmni's appointments sentence is known to sit alone in a table cell; short labels such as "InPatient"
@@ -1403,7 +1406,7 @@
       form.insertBefore(el('p', { id: 'vp-hnotice', class: 'vp-hnotice', text: 'Billing for ' + SITE.hospital + ': sign in with ' + (SITE.billingEmail || 'your billing e-mail') + ' and your account password. ' + notice }), form.firstChild);
       return;
     }
-    if (!/\/bahmni\/home/.test(location.pathname) || !/^#\/login/.test(location.hash || '') || document.getElementById('vp-hnotice')) return;
+    if (!/\/bahmni\/home/.test(here()) || !/^#\/login/.test(location.hash || '') || document.getElementById('vp-hnotice')) return;
     var f = document.querySelector('form[name=loginForm]');
     if (!f) return;
     var body = f.querySelector('.login-body') || f;
@@ -1618,7 +1621,7 @@
   }
   // Lab Entry's patient search ignores Enter (only its Search button searches): make Enter search too
   document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' || !/^\/lab(\/|$)/.test(location.pathname)) return;
+    if (e.key !== 'Enter' || !/^\/lab(\/|$)/.test(here())) return;
     var t = e.target;
     if (!t || t.tagName !== 'INPUT' || !/search for a patient/i.test(t.placeholder || '')) return;
     for (var box = t.parentElement; box && box !== document.body; box = box.parentElement) {
@@ -1630,7 +1633,7 @@
   // In-Patient: after Assign / Transfer on a bed the wards fold up and the page stayed scrolled down on empty space,
   // out of sight of the confirmation at the top: go back up
   document.addEventListener('click', function (e) {
-    if (!/\/bahmni\/adt/.test(location.pathname) || !e.target.closest || !e.target.closest('.bed-info a, .bed-info button')) return;
+    if (!/\/bahmni\/adt/.test(here()) || !e.target.closest || !e.target.closest('.bed-info a, .bed-info button')) return;
     [700, 1600].forEach(function (ms) { setTimeout(function () { window.scrollTo({ top: 0, behavior: 'smooth' }); }, ms); });
   }, true);
   // Some Bahmni 2.0 screens (Patient Documents) show a "User" button with no menu behind it: clicking did nothing, so
@@ -1659,8 +1662,8 @@
     // older screens (Patient Documents, In-Patient, ...) keep Log out behind a small user icon at the header's right end
     var old = !u && !BILLING ? document.querySelector('.opd-header-wrapper .btn-user-info') : null;
     if (old) u = old;
-    if (!u && /^\/vipers-stats/.test(location.pathname)) u = document.querySelector('.bs-home');
-    if (!u && /^\/lab(\/|$)/.test(location.pathname)) u = document.querySelector('header button[name="Users"]');
+    if (!u && /^\/vipers-stats/.test(here())) u = document.querySelector('.bs-home');
+    if (!u && /^\/lab(\/|$)/.test(here())) u = document.querySelector('header button[name="Users"]');
     var q = u && u.getBoundingClientRect();
     if (!q || q.width < 2 || q.top > 80) { if (btn && btn.parentNode) btn.parentNode.removeChild(btn); return; }
     if (!btn) {
@@ -1684,7 +1687,7 @@
     var btn = document.getElementById('vp-legacy-logout'), home = document.getElementById('vp-legacy-home');
     var bar = BILLING ? null : document.querySelector('.opd-header-wrapper');
     var r = bar && bar.getBoundingClientRect();
-    var legacyApp = !BILLING && /^\/(bahmni|appointments)\//.test(location.pathname) && !/^\/bahmni\/home\//.test(location.pathname);
+    var legacyApp = !BILLING && /^\/(bahmni|appointments)\//.test(here()) && !/^\/bahmni\/home\//.test(here());
     // an app the role may not use (e.g. Reception opening Clinical by link) shows only "doesn't have the relevant
     // privilege" on a blank page: no header, so no way out. Offer Home and Log out there too (top right), until the page changes.
     if (legacyApp && !r && document.body && (deniedAt === location.href ||
@@ -1859,7 +1862,7 @@
     if (SITE.mode) return;   // hospital server still being set up: no demo role cards
     if (BILLING) return billingCards();
     var h = location.hash || '';
-    if (!/\/bahmni\/home/.test(location.pathname) || !/login/i.test(h)) { session.del('retried'); return; }
+    if (!/\/bahmni\/home/.test(here()) || !/login/i.test(h)) { session.del('retried'); return; }
     if (/loginLocation/.test(h)) return autoLocation();
     if (!/^#\/login/.test(h) || document.getElementById('vp-cards')) return;
     var form = document.querySelector('form[name=loginForm]');
@@ -1906,7 +1909,7 @@
   function goStats() {
     var g = session.get('goto');
     if (!g || BILLING) return;
-    var homeNow = /\/bahmni-v2\/home/.test(location.pathname) || (/\/bahmni\/home/.test(location.pathname) && /#\/dashboard/.test(location.hash));
+    var homeNow = /\/bahmni-v2\/home/.test(here()) || (/\/bahmni\/home/.test(here()) && /#\/dashboard/.test(location.hash));
     if (!homeNow) return;
     session.del('goto');
     try { g = JSON.parse(g); } catch (e) { return; }
@@ -1928,7 +1931,7 @@
   }
   // Crater serves its login form at / (and /login); other pages with a password field live under /admin
   function billingLoginPage() {
-    return (location.pathname === '/' || /login/.test(location.pathname)) && !!document.querySelector('form input[type=password]');
+    return (here() === '/' || /login/.test(here())) && !!document.querySelector('form input[type=password]');
   }
   function billingCards() {
     if (!billingLoginPage() || document.getElementById('vp-bcards')) return;
@@ -1958,7 +1961,7 @@
   // in the newer store (FHIR Condition, category encounter-diagnosis), so the panel always said
   // "No diagnosis for this patient". Fill it from FHIR, as the 2.0 dashboard does.
   function adtDiagnoses() {
-    if (!/\/bahmni\/adt/.test(location.pathname)) return;
+    if (!/\/bahmni\/adt/.test(here())) return;
     var m = /patient\/([0-9a-f-]{36})/.exec(location.hash);
     if (!m) return;
     var empty = [].filter.call(document.querySelectorAll('div, span, p, td'), function (e) {
@@ -2056,8 +2059,8 @@
   var lastPage = null, lastUrl = null;
   function onRoute() {
     // the IPD "care view" dashboard needs a module Bahmni Lite does not include: send old links to the ward screens
-    if (/\/bahmni\/adt/.test(location.pathname) && /careViewDashboard/.test(location.hash)) { location.replace('/bahmni/adt/#/patient/search'); return; }
-    var id = pageId(), url = location.pathname + location.hash;
+    if (/\/bahmni\/adt/.test(here()) && /careViewDashboard/.test(location.hash)) { location.replace('/bahmni/adt/#/patient/search'); return; }
+    var id = pageId(), url = here() + location.hash;
     if (id === lastPage) return;
     // page class on <html> lets the stylesheet apply phone fixes to specific screens only
     if (lastPage) document.documentElement.classList.remove('vp-page-' + lastPage);
@@ -2108,7 +2111,7 @@
     });
     return { ps: ps, cs: cs, cp: ps.currentPayment, cust: cust, inv: inv };
   }
-  function onPaymentForm() { return BILLING && /^\/admin\/payments\/(create|\d+\/create)\/?$/.test(location.pathname); }
+  function onPaymentForm() { return BILLING && /^\/admin\/payments\/(create|\d+\/create)\/?$/.test(here()); }
   function reloadInvoices(k) {
     // a null-then-back change of customer_id re-runs Crater's own "fetch this customer's invoices"
     var id = k.cp.customer_id;
@@ -2150,7 +2153,7 @@
       };
       k.cs.vpWrapped = true;
     }
-    if (payFix.path !== location.pathname) { payFix.path = location.pathname; payFix.tries = 0; }
+    if (payFix.path !== here()) { payFix.path = here(); payFix.tries = 0; }
     var c = k.cust, id = k.cp.customer_id;
     if (!c || !id || !k.cp.customer || k.cp.customer.id != id) return;
     var px = c.proxy, iv = px.iv;

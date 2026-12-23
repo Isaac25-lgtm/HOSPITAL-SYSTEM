@@ -43,7 +43,7 @@ const READS = {
       const was = await me(), names = u => u.roles.map(r => r.name).sort().join(',');
       if (user === 'demo.doctor' || user === 'demo.cashier') {
         for (const [n, u] of Object.entries(READS)) {
-          const r = await call('GET', u), c = count(r);
+          const r = await call('GET', u), c = count(r) || (/Bahmni/.test(n) && r.s === 200 ? (JSON.stringify(r.j).match(/"(concept|drug|dosingInstructions)":/g) || []).length : 0);
           if (user === 'demo.doctor') { allowed[n] = r.s === 200 && c > 0; ok(`${n}: the doctor reads them (the same request then means something for the cashier)`, allowed[n], `HTTP ${r.s}, ${c}`); }
           else ok(`${n}: refused to the cashier`, allowed[n] && c === 0 && refused(r), `HTTP ${r.s}, ${c}`);
         }

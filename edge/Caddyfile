@@ -99,6 +99,37 @@ Disallow: /" 200
 
 {$DEMO_HOSTS} {
 	import vipers_common
+	# Addresses without the base software's name: /hospital/... (classic screens) and /app/... (newer screens). Inside, nothing changes:
+	# the address is translated on the way in, and the few places in the page programs that name it on the way out. Whoever entered
+	# through a new address (cookie) is led back to it from the old ones, which keep working for everybody else.
+	@oldClassic {
+		path_regexp oc ^/bahmni/(.*)$
+		header Accept *text/html*
+		header Cookie *vp_addr=new*
+	}
+	redir @oldClassic /hospital/{re.oc.1}{http.request.uri.prefixed_query} 302
+	@oldApp {
+		path_regexp oa ^/bahmni-v2/(.*)$
+		header Accept *text/html*
+		header Cookie *vp_addr=new*
+	}
+	redir @oldApp /app/{re.oa.1}{http.request.uri.prefixed_query} 302
+	@newPage {
+		path /hospital/* /app/*
+		header Accept *text/html*
+	}
+	header @newPage +Set-Cookie "vp_addr=new; Path=/; Max-Age=2592000; Secure; SameSite=Lax"
+	uri path_regexp ^/hospital/ /bahmni/
+	uri path_regexp ^/app/ /bahmni-v2/
+	@newText {
+		expression `{http.request.orig_uri.path}.startsWith("/hospital/") || {http.request.orig_uri.path}.startsWith("/app/")`
+		path */ *.html *.js /bahmni-v2/*
+		not path *.png *.jpg *.jpeg *.gif *.svg *.ico *.woff *.woff2 *.ttf *.css *.map
+	}
+	replace @newText {
+		re "/bahmni/(home|registration|clinical|adt|reports|admin|document-upload|images|favicon)" "/hospital/$1"
+		"/bahmni-v2/" "/app/"
+	}
 	handle {
 		import vipers_gate
 		handle /vipers-ai/* {
